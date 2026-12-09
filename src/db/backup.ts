@@ -1,0 +1,67 @@
+import { db } from './db';
+
+export const BACKUP_VERSION = 1;
+const SECRET_KEYS = new Set(['anthropicApiKey']);
+
+/** Export everything except video/photo files and the API key, as JSON text. */
+export async function exportBackup(): Promise<string> {
+  const [profile, courses, rounds, plans, practice, reviews, settings, clips] = await Promise.all([
+    db.profile.toArray(),
+    db.courses.toArray(),
+    db.rounds.toArray(),
+    db.plans.toArray(),
+    db.practice.toArray(),
+    db.reviews.toArray(),
+    db.settings.toArray(),
+    db.clips.toArray(),
+  ]);
+  return JSON.stringify(
+    {
+      app: 'golf-improver',
+      version: BACKUP_VERSION,
+      exportedAt: new Date().toISOString(),
+      profile,
+      courses,
+      rounds,
+      plans,
+      practice,
+      reviews,
+      settings: settings.filter((s) => !SECRET_KEYS.has(s.key)),
+      // Clip details without the media itself; download videos separately.
+      clips: clips.map(({ blob: _blob, ...rest }) => rest),
+    },
+    null,
+    2,
+  );
+}
+
+/** Replace all data (except saved videos and the API key) with a backup. */
+export async function importBackup(text: string): Promise<void> {
+  const data = JSON.parse(text);
+  if (data?.app !== 'golf-improver') throw new Error('This file is not a Golf Improver backup.');
+  await db.transaction('rw', [db.profile, db.courses, db.rounds, db.plans, db.practice, db.reviews, db.settings], async () => {
+    await Promise.all([db.profile.clear(), db.courses.clear(), db.rounds.clear(), db.plans.clear(), db.practice.clear(), db.reviews.clear()]);
+    await db.profile.bulkPut(data.profile ?? []);
+    await db.courses.bulkPut(data.courses ?? []);
+    await db.rounds.bulkPut(data.rounds ?? []);
+    await db.plans.bulkPut(data.plans ?? []);
+    await db.practice.bulkPut(data.practice ?? []);
+    await db.reviews.bulkPut(data.reviews ?? []);
+    for (const s of data.settings ?? []) if (!SECRET_KEYS.has(s.key)) await db.settings.put(s);
+  });
+}
+
+export function downloadText(filename: string, text: string, type = 'application/json') {
+  downloadBlob(filename, new Blob([text], { type }));
+}
+
+export function downloadBlob(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

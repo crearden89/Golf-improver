@@ -1,0 +1,92 @@
+import { db } from './db';
+import type { PracticeLog, Profile, Round, WeekPlan } from '../domain/types';
+import { chooseFocus } from '../domain/focus';
+import { buildWeekPlan, isoDate, weekStartOf } from '../domain/planner';
+import { nextStage } from '../domain/stages';
+
+export async function getProfile(): Promise<Profile | undefined> {
+  return db.profile.get('me');
+}
+
+/** Build a plan for a week from the profile and the latest rounds, keeping any sessions already done. */
+export async function rebuildPlan(weekStart: string, opts: { busy?: boolean; extraDrillIds?: string[] } = {}): Promise<WeekPlan | undefined> {
+  const profile = await getProfile();
+  if (!profile) return undefined;
+  const rounds = await db.rounds.toArray();
+  const existing = await db.plans.get(weekStart);
+  const focus = chooseFocus(rounds, profile.stageReached, profile.selfReportedLeak);
+  const plan = buildWeekPlan({
+    weekStart,
+    slots: profile.slots,
+    stage: profile.stageReached,
+    focus: focus.primary,
+    secondFocus: focus.secondary,
+    busy: opts.busy ?? existing?.busy ?? false,
+    extraDrillIds: opts.extraDrillIds ?? existing?.extraDrillIds ?? [],
+  });
+  if (existing) {
+    // Keep completed sessions as they were.
+    const doneByKey = new Map(existing.sessions.filter((s) => s.done).map((s) => [s.key, s]));
+    plan.sessions = plan.sessions.map((s) => doneByKey.get(s.key) ?? s);
+    for (const done of doneByKey.values()) if (!plan.sessions.some((s) => s.key === done.key)) plan.sessions.push(done);
+    plan.sessions.sort((a, b) => a.day - b.day);
+  }
+  await db.plans.put(plan);
+  return plan;
+}
+
+export async function ensureCurrentPlan(today = new Date()): Promise<WeekPlan | undefined> {
+  const ws = weekStartOf(today);
+  return (await db.plans.get(ws)) ?? rebuildPlan(ws);
+}
+
+export async function setBusyWeek(busy: boolean, today = new Date()) {
+  return rebuildPlan(weekStartOf(today), { busy });
+}
+
+/** Save a round, update the stage (never down), and refresh this week's focus. */
+export async function saveRound(round: Round): Promise<{ id: number; promotedTo?: number }> {
+  const id = (await db.rounds.put(round)) as number;
+  const profile = await getProfile();
+  let promotedTo: number | undefined;
+  if (profile) {
+    const rounds = await db.rounds.toArray();
+    const stage = nextStage(rounds, profile.stageReached);
+    if (stage > profile.stageReached) {
+      promotedTo = stage;
+      await db.profile.update('me', { stageReached: stage });
+    }
+    await rebuildPlan(weekStartOf(new Date()));
+  }
+  return { id, promotedTo };
+}
+
+export async function deleteRound(id: number) {
+  await db.rounds.delete(id);
+  await rebuildPlan(weekStartOf(new Date()));
+}
+
+export async function logPractice(log: Omit<PracticeLog, 'id' | 'weekStart'>): Promise<number> {
+  const weekStart = weekStartOf(new Date(log.date + 'T12:00:00'));
+  const id = (await db.practice.add({ ...log, weekStart })) as number;
+  if (log.sessionKey) {
+    const plan = await db.plans.get(weekStart);
+    if (plan) {
+      plan.sessions = plan.sessions.map((s) => (s.key === log.sessionKey ? { ...s, done: true, logId: id } : s));
+      await db.plans.put(plan);
+    }
+  }
+  return id;
+}
+
+/** Add a drill (from a swing review) into this week's plan. */
+export async function addDrillToWeek(drillId: string) {
+  const ws = weekStartOf(new Date());
+  const plan = await ensureCurrentPlan();
+  const extra = Array.from(new Set([...(plan?.extraDrillIds ?? []), drillId]));
+  return rebuildPlan(ws, { extraDrillIds: extra });
+}
+
+export function todayIso(): string {
+  return isoDate(new Date());
+}
