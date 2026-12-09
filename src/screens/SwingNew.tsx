@@ -117,7 +117,7 @@ export default function SwingNew() {
             { value: 'thin', label: 'Thin' },
             { value: 'top', label: 'Topped' },
             { value: 'toe', label: 'Toe' },
-            { value: 'heel', label: 'Heel/shank' },
+            { value: 'heel', label: 'Heel' },
             { value: 'unsure', label: 'Not sure' },
           ]}
         />

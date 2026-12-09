@@ -41,9 +41,6 @@ export function ScoreChart({ rounds, target }: { rounds: Round[]; target: number
           </g>
         ))}
         <line x1={pad.l} x2={W - pad.r} y1={y(target)} y2={y(target)} stroke="#a16207" strokeWidth={1.5} strokeDasharray="5 4" />
-        <text x={W - pad.r} y={y(target) - 5} textAnchor="end" fontSize={11} fill="#57534e">
-          Target: under {target}
-        </text>
         <path d={line} fill="none" stroke="#15803d" strokeWidth={2} strokeLinejoin="round" />
         {pts.map((p, i) => (
           <g key={p.id ?? i} onClick={() => setSel(sel === i ? null : i)} style={{ cursor: 'pointer' }}>
@@ -78,7 +75,7 @@ export function ScoreChart({ rounds, target }: { rounds: Round[]; target: number
             <strong>{s.score}</strong> on {fmtShort(s.date)}
           </>
         ) : (
-          'Filled dots beat the target. Tap a dot for details.'
+          `Dashed line = target (under ${target}). Filled dots beat it. Tap a dot for details.`
         )}
       </figcaption>
     </figure>

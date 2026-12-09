@@ -25,7 +25,7 @@ export default function SwingCompare() {
     if (b && !p.get('b')) p.set('b', String(b.id));
     setParams(p, { replace: true });
   };
-  const label = (c: SwingClip) => `${fmtShort(c.createdAt)} · ${c.club} · ${ANGLE_LABEL[c.angle]}`;
+  const label = (c: SwingClip) => `${c.club} · ${fmtShort(c.createdAt).slice(0, 5)} · ${ANGLE_LABEL[c.angle]}`;
 
   return (
     <Page title="Compare swings">

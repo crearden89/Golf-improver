@@ -67,42 +67,46 @@ export default function RoundView() {
       </Card>
       <Card>
         <H2>Scorecard</H2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-center text-sm tabular-nums">
+        {[round.holes.slice(0, 9), round.holes.slice(9)].filter((g) => g.length).map((g, gi) => (
+          <table key={gi} className="mb-3 w-full table-fixed text-center text-sm tabular-nums">
             <thead>
               <tr className="text-stone-500">
-                <th className="text-left font-medium">Hole</th>
-                {round.holes.map((h) => (
-                  <th key={h.hole} className="px-1 font-medium">
+                <th className="w-12 text-left font-medium">Hole</th>
+                {g.map((h) => (
+                  <th key={h.hole} className="font-medium">
                     {h.hole}
                   </th>
                 ))}
+                <th className="w-10 font-medium">{gi === 0 && round.holes.length === 18 ? 'Out' : round.holes.length === 18 ? 'In' : 'Tot'}</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <th className="text-left font-medium text-stone-500">Par</th>
-                {round.holes.map((h) => (
+                {g.map((h) => (
                   <td key={h.hole}>{h.par}</td>
                 ))}
+                <td className="text-stone-500">{g.reduce((t, h) => t + h.par, 0)}</td>
               </tr>
               <tr className="font-bold">
                 <th className="text-left font-medium text-stone-500">Score</th>
-                {round.holes.map((h) => (
+                {g.map((h) => (
                   <td key={h.hole} className={h.strokes - h.par >= 3 ? 'text-red-700' : h.strokes <= h.par ? 'text-fairway-700' : ''}>
                     {h.strokes}
                   </td>
                 ))}
+                <td>{g.reduce((t, h) => t + h.strokes, 0)}</td>
               </tr>
               <tr>
                 <th className="text-left font-medium text-stone-500">Putts</th>
-                {round.holes.map((h) => (
+                {g.map((h) => (
                   <td key={h.hole}>{h.putts}</td>
                 ))}
+                <td className="text-stone-500">{g.reduce((t, h) => t + h.putts, 0)}</td>
               </tr>
             </tbody>
           </table>
-        </div>
+        ))}
       </Card>
       <LinkButton to="/" className="w-full">See this week’s plan</LinkButton>
       <Button

@@ -1,8 +1,9 @@
 import type { Location, Slot } from '../domain/types';
-import { DAY_NAMES, LOCATION_LABEL, capacityMinutes } from '../domain/planner';
+import { DAY_NAMES, capacityMinutes } from '../domain/planner';
 import { inputClass } from './ui';
 
 const MINUTES = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300];
+const SHORT: Record<Location, string> = { home: 'Home', range: 'Range', shortGame: 'Chipping green', course: 'Golf course' };
 const LOCS: (Location | 'none')[] = ['none', 'home', 'range', 'shortGame', 'course'];
 
 export function SlotEditor({ slots, onChange }: { slots: Slot[]; onChange: (s: Slot[]) => void }) {
@@ -21,7 +22,7 @@ export function SlotEditor({ slots, onChange }: { slots: Slot[]; onChange: (s: S
       {DAY_NAMES.map((name, day) => {
         const s = byDay.get(day);
         return (
-          <div key={day} className="grid grid-cols-[5.5rem_1fr_6rem] items-center gap-2">
+          <div key={day} className="grid grid-cols-[3rem_1fr_6.5rem] items-center gap-2">
             <span className="font-medium text-stone-800">{name.slice(0, 3)}</span>
             <select
               aria-label={`${name}: where`}
@@ -31,7 +32,7 @@ export function SlotEditor({ slots, onChange }: { slots: Slot[]; onChange: (s: S
             >
               {LOCS.map((l) => (
                 <option key={l} value={l}>
-                  {l === 'none' ? 'No golf' : LOCATION_LABEL[l]}
+                  {l === 'none' ? 'No golf' : SHORT[l]}
                 </option>
               ))}
             </select>
@@ -42,7 +43,8 @@ export function SlotEditor({ slots, onChange }: { slots: Slot[]; onChange: (s: S
               value={s?.minutes ?? 10}
               onChange={(e) => set(day, { minutes: Number(e.target.value) })}
             >
-              {MINUTES.map((m) => (
+              {!s && <option value={10}>–</option>}
+              {s && MINUTES.map((m) => (
                 <option key={m} value={m}>
                   {m >= 60 ? `${m / 60} h${m % 60 ? ` ${m % 60}` : ''}` : `${m} min`}
                 </option>
