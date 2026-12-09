@@ -61,7 +61,7 @@ await page.route('https://api.anthropic.com/**', async (route) => {
 await page.goto(BASE);
 
 // --- Onboarding
-await page.getByLabel('First name (optional)').fill('Cam');
+await page.getByLabel('First name (optional)').fill('Sam');
 await page.getByRole('button', { name: 'Left-handed' }).click();
 await page.getByLabel('What do you usually shoot for 18 holes?').fill('104');
 await shot('01-onboarding');

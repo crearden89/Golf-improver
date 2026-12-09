@@ -1,22 +1,22 @@
 # Golf Improver: design and build plan
 
 ## Context
-Cam shoots consistently over 100 and wants a phone app that steps him down: break 100, then 90, then 80, and so on. The plan has to be honest about how much time a busy week allows. He wants to upload swing photos and videos and get useful feedback quickly. The repo `crearden89/Golf-improver` is empty (branch `claude/wonderful-allen-8edc0o` has no commits yet).
+The golfer shoots over 100 and wants a phone app that steps them down: break 100, then 90, then 80, and so on. The plan has to be honest about how much time a busy week allows. They want to upload swing photos and videos and get useful feedback quickly. The repo `crearden89/Golf-improver` is empty (branch `claude/wonderful-allen-8edc0o` has no commits yet).
 
-Decisions Cam made:
+Decisions made:
 - **Swing feedback:** the AI coach (Claude) reviews uploaded swings.
 - **Storage:** on the phone only, with export and backup.
-- **Programme:** the stage ladder **replaces** the old 24-week sub-15 programme.
+- **Programme:** the stage ladder **replaces** any fixed-length programme.
 - **API key:** pasted into the app's Settings and stored on the phone. The app calls Claude directly, with no server.
 
-Standing rules (from Cam's preferences and the golf-coach skill):
-- He's **left-handed**. All instruction uses lead and trail. For him a slice curves left and a hook curves right.
+Standing rules:
+- Left-handed golfers are fully supported (and the default). All instruction uses lead and trail. For a left-hander a slice curves left and a hook curves right.
 - Metric units, Australian English, dates day first.
 - One fix at a time, each with one drill and one measure.
 
 ## Approaches considered
 1. **Installable web app (PWA), key on the phone (chosen).** No App Store, no server, free hosting. Works offline at the course, except the AI review.
-2. PWA plus a Vercel server function holding the key. The key is safer, but it needs a passcode, adds setup, and leaves more to maintain. Rejected by Cam.
+2. PWA plus a Vercel server function holding the key. The key is safer, but it needs a passcode, adds setup, and leaves more to maintain. Rejected.
 3. Native iOS/Android app. Needs App Store accounts and a much bigger build, for no gain on these needs.
 
 ## Design
@@ -71,17 +71,17 @@ Wording uses lead and trail. Any left/right direction goes through `src/domain/h
 
 ### 6. Swing photos and videos plus the AI coach (`src/ai/`)
 - **Upload and playback:** record or upload video (or photos) on the phone. Playback includes slow motion (0.25×), frame-by-frame stepping, and a side-by-side comparison with an earlier clip.
-- **Before a review, Cam tags:**
+- **Before a review, the golfer tags:**
   - the camera angle (face-on or down-the-line)
   - the club
   - the ball flight: start direction and curve
   - the strike
-- **Frames sent:** Cam marks address, top, impact and finish, or accepts 8 evenly spaced frames. `frames.ts` extracts them in the browser with a canvas, as JPEGs at about 768 px.
-- **The request:** `swingReview.ts` uses `@anthropic-ai/sdk` in browser mode with the key Cam saved.
+- **Frames sent:** The golfer marks address, top, impact and finish, or accepts 8 evenly spaced frames. `frames.ts` extracts them in the browser with a canvas, as JPEGs at about 768 px.
+- **The request:** `swingReview.ts` uses `@anthropic-ai/sdk` in browser mode with the saved key.
   - model `claude-opus-5-5`, adaptive thinking, effort `medium`
   - server-side refusal fallback (`fallbacks: "default"`)
   - structured output: observations, primary fault, why it matters, **one** fix, one drill, what to film next time, and confidence
-- **The prompt:** states that the golfer is left-handed, his current stage and #1 leak, and the rule that the diagnosis starts from ball flight (start direction comes from the face; curve comes from face-to-path).
+- **The prompt:** states that the golfer is left-handed, their current stage and #1 leak, and the rule that the diagnosis starts from ball flight (start direction comes from the face; curve comes from face-to-path).
 - **Saving:** the review is saved with the clip, and the drill can be added to the week's plan with one tap.
 - **Cost:** about 5–10 cents AUD per review, shown before sending. Settings advises a monthly spend limit in the Anthropic Console.
 
@@ -105,7 +105,7 @@ Wording uses lead and trail. Any left/right direction goes through `src/domain/h
 - Dexie
 - vite-plugin-pwa
 - Vitest for the logic, Playwright for checks on a phone-sized screen
-- Hosting: Vercel's free tier from the GitHub repo. **Deploying needs Cam's go-ahead first.** It publishes the app's code; his data stays on his phone.
+- Hosting: Vercel's free tier from the GitHub repo. **Deploying needs the owner's go-ahead first.** It publishes the app's code; personal data stays on the phone.
 
 ## Build order
 1. Write the design doc to `docs/superpowers/specs/2026-12-09-golf-improver-design.md`, then the implementation plan (writing-plans skill). Commit to `claude/wonderful-allen-8edc0o`.
@@ -116,7 +116,7 @@ Wording uses lead and trail. Any left/right direction goes through `src/domain/h
 6. Swing library: upload, slow-mo, frame stepping, side-by-side, frame extraction.
 7. AI review: Settings key entry, `swingReview.ts`, the review screen, and adding its drill to the plan.
 8. Backup and restore, then the PWA manifest and offline support.
-9. Mobile QA (app-mobile-qa skill), then commit and push. Deploy only after Cam confirms.
+9. Mobile QA (app-mobile-qa skill), then commit and push. Deploy only after the owner confirms.
 
 ## Verification
 - **Unit tests (`npm test`):**
@@ -127,10 +127,10 @@ Wording uses lead and trail. Any left/right direction goes through `src/domain/h
   - frame-selection maths
 - **Playwright at an iPhone screen size:** onboarding, then logging an 18-hole round, then checking that Today shows the expected #1 leak and a plan inside the time budget.
 - **Swing check:** upload a short test video made with ffmpeg; frames extract, and slow-mo and side-by-side work. The AI call is stubbed in tests.
-- **One real AI review:** only with Cam's own key, once he has pasted it in.
+- **One real AI review:** only with the owner's own key, once it has been pasted in.
 - **Install check:** the app installs to the home screen, and it reopens offline with its data intact.
 
-## Calls I made (Cam to check)
+## Calls I made (owner to check)
 - the promotion gate: 3 of last 5 18-hole rounds
 - the stage benchmarks above
 - how the leak engine weights each mistake
