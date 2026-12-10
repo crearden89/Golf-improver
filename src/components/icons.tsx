@@ -152,6 +152,12 @@ export const IconPlus = (p: IconProps) => (
   </Svg>
 );
 
+export const IconMinus = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5.5 12.1c4.3-.1 8.7-.1 13 0" strokeWidth={2.2} />
+  </Svg>
+);
+
 /** A laurel sprig, for the honour board. */
 export const IconLaurel = (p: IconProps) => (
   <Svg {...p}>

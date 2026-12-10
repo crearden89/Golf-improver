@@ -97,7 +97,8 @@ for (let i = 0; i < 18; i++) {
     await page.getByRole('button', { name: 'Strokes: one more', exact: true }).click();
   }
   if (i === 0) await shot('04-hole');
-  await page.getByRole('button', { name: i === 17 ? 'Finish' : /^Hole \d+ →$/ }).click();
+  // Hole i+1 is on screen: the forward button names the next hole (the back button names the one before).
+  await page.getByRole('button', { name: i === 17 ? 'Finish' : `Hole ${i + 2}`, exact: true }).click();
 }
 await page.getByText('Check and save').waitFor();
 const total = await page.locator('p.text-5xl').textContent();

@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { IconMinus, IconPlus } from './icons';
 import { RunningHead } from './RunningHead';
 
 /*
@@ -104,9 +105,11 @@ export function Stepper({
   max?: number;
   size?: 'md' | 'lg';
 }) {
-  const box = size === 'lg' ? 'h-16 w-16 text-4xl' : 'h-12 w-12 text-3xl';
+  const box = size === 'lg' ? 'h-16 w-16' : 'h-12 w-12';
   const out = size === 'lg' ? 'h-16 w-20 text-5xl' : 'h-12 w-14 text-3xl';
-  const btn = `${box} flex items-center justify-center border-[1.5px] border-ink bg-paper-light/70 font-display font-semibold leading-none text-ink active:bg-paper-deep disabled:border-rule-strong disabled:text-rule-strong`;
+  // Printed − and + at a size you can hit with a gloved thumb.
+  const glyph = size === 'lg' ? 30 : 22;
+  const btn = `${box} flex items-center justify-center border-[1.5px] border-ink bg-paper-light/70 text-ink active:bg-paper-deep disabled:border-rule-strong disabled:text-rule-strong`;
   return (
     <div className="flex items-center justify-between gap-3 py-1.5">
       <span className={size === 'lg' ? 'font-display text-2xl font-bold uppercase tracking-wide' : 'text-ink'}>{label}</span>
@@ -118,7 +121,7 @@ export function Stepper({
           onClick={() => onChange(Math.max(min, value - 1))}
           disabled={value <= min}
         >
-          −
+          <IconMinus width={glyph} height={glyph} />
         </button>
         <output
           aria-live="polite"
@@ -133,7 +136,7 @@ export function Stepper({
           onClick={() => onChange(Math.min(max, value + 1))}
           disabled={value >= max}
         >
-          +
+          <IconPlus width={glyph} height={glyph} />
         </button>
       </div>
     </div>

@@ -5,11 +5,14 @@ import { db, getSetting, setSetting } from '../db/db';
 import { saveRound, todayIso } from '../db/actions';
 import type { Course, HoleEntry, Round, TeeResult } from '../domain/types';
 import { roundStats } from '../domain/stats';
-import { Button, Card, Field, H2, Page, Segmented, Stepper, inputClass } from '../components/ui';
+import { DEFAULT_PARS } from '../domain/courseForm';
+import { Button, Card, Field, H2, Leader, Page, Segmented, Stepper, inputClass } from '../components/ui';
+import { HoleSketch } from '../components/HoleSketch';
+import { IconArrowLeft, IconArrowRight } from '../components/icons';
+import { validStrokeIndex } from '../domain/handicapData';
 import { fmtShort } from '../format';
 
 const DRAFT_KEY = 'roundDraft';
-const DEFAULT_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 
 interface Draft {
   stage: 'setup' | 'holes' | 'review';
@@ -204,17 +207,38 @@ export default function RoundLog() {
     const minStrokes = h.putts + h.chips + h.bunkerShots + h.penalties + (h.putts + h.chips + h.bunkerShots > 0 ? 1 : 0);
     const last = draft.current === draft.holes.length - 1;
     const running = draft.holes.slice(0, draft.current + 1).reduce((t, x) => t + x.strokes - x.par, 0);
+    const course = courses.find((c) => c.id === draft.courseId);
+    const si = course && validStrokeIndex(course.strokeIndex) ? course.strokeIndex[h.hole - 1] : null;
     return (
-      <Page title={`Hole ${h.hole}`} action={<span className="text-lg font-semibold text-stone-600">Par {h.par}</span>}>
-        <p className="-mt-2 text-sm text-stone-600">
-          {draft.current + 1} of {draft.holes.length} · {draft.courseName} · {running >= 0 ? '+' : ''}
-          {running} so far
-        </p>
+      <Page
+        title={`Hole ${h.hole}`}
+        action={
+          <span className="caps mb-1 text-[0.85rem] text-pencil">
+            {draft.current + 1} of {draft.holes.length}
+          </span>
+        }
+      >
+        {/* The page of the yardage book for this hole: a sketch, with par and index in the corner. */}
+        <div className="flex gap-3">
+          <HoleSketch par={h.par} hole={h.hole} className="h-44 w-[6.6rem] shrink-0" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="rounded-[4px] border-[1.5px] border-ink bg-paper-light/70 px-3 py-1">
+              <Leader label={<span className="caps text-[0.85rem]">Par</span>} value={<span className="text-3xl">{h.par}</span>} />
+              <Leader
+                label={<span className="caps text-[0.85rem]">Index</span>}
+                value={<span className="text-3xl">{si ?? '–'}</span>}
+                className="border-t border-ink/20"
+              />
+            </div>
+            <p className="truncate text-sm text-pencil">{draft.courseName}</p>
+            <p className="font-hand text-3xl leading-none text-pencil">{running === 0 ? 'Level so far' : `${running > 0 ? '+' : ''}${running} so far`}</p>
+          </div>
+        </div>
         <Card>
-          <Stepper label="Strokes" value={h.strokes} min={1} max={15} onChange={(v) => setHole({ strokes: v })} />
+          <Stepper label="Strokes" size="lg" value={h.strokes} min={1} max={15} onChange={(v) => setHole({ strokes: v })} />
           <Stepper label="Putts" value={h.putts} max={6} onChange={(v) => setHole({ putts: v })} />
           {h.strokes < minStrokes && (
-            <p role="alert" className="text-sm text-amber-700">
+            <p role="alert" className="text-sm text-mark">
               That’s fewer strokes than the putts, chips and penalties add up to. Check the numbers.
             </p>
           )}
@@ -227,29 +251,44 @@ export default function RoundLog() {
               onChange={(v) => setHole({ tee: v })}
               options={[
                 { value: 'fairway', label: 'Fairway' },
-                { value: 'left', label: '← Left' },
-                { value: 'right', label: 'Right →' },
+                {
+                  value: 'left',
+                  label: (
+                    <>
+                      <IconArrowLeft className="text-xl" /> Left
+                    </>
+                  ),
+                },
+                {
+                  value: 'right',
+                  label: (
+                    <>
+                      Right <IconArrowRight className="text-xl" />
+                    </>
+                  ),
+                },
                 { value: 'trouble', label: 'Trouble' },
                 { value: 'penalty', label: 'Penalty' },
               ]}
             />
-            <p className="mt-1 text-xs text-stone-500">Left/Right = missed the fairway but playable. Trouble = blocked or had to chip out. Left and right as you look down the fairway.</p>
+            <p className="mt-1 text-sm text-pencil">
+              Left or right: missed the fairway but playable. Trouble: blocked, or had to chip out. Left and right as you look down the fairway.
+            </p>
           </Card>
         )}
         <Card>
           <Stepper label="Penalty strokes" value={h.penalties} max={6} onChange={(v) => setHole({ penalties: v })} />
-          <Stepper label="Chips/pitches (inside 30 m)" value={h.chips} max={6} onChange={(v) => setHole({ chips: v })} />
+          <Stepper label="Chips and pitches (inside 30 m)" value={h.chips} max={6} onChange={(v) => setHole({ chips: v })} />
           <Stepper label="Greenside bunker shots" value={h.bunkerShots} max={6} onChange={(v) => setHole({ bunkerShots: v })} />
         </Card>
         <div className="grid grid-cols-2 gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => (draft.current === 0 ? update({ stage: 'setup' }) : update({ current: draft.current - 1 }))}
-          >
-            ← {draft.current === 0 ? 'Setup' : `Hole ${draft.holes[draft.current - 1].hole}`}
+          <Button variant="secondary" onClick={() => (draft.current === 0 ? update({ stage: 'setup' }) : update({ current: draft.current - 1 }))}>
+            <IconArrowLeft className="shrink-0 text-xl" />
+            {draft.current === 0 ? 'Setup' : `Hole ${draft.holes[draft.current - 1].hole}`}
           </Button>
           <Button onClick={() => (last ? update({ stage: 'review' }) : update({ current: draft.current + 1 }))}>
-            {last ? 'Finish' : `Hole ${draft.holes[draft.current + 1].hole} →`}
+            {last ? 'Finish' : `Hole ${draft.holes[draft.current + 1].hole}`}
+            {!last && <IconArrowRight className="shrink-0 text-xl" />}
           </Button>
         </div>
       </Page>
