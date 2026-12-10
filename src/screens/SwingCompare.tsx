@@ -29,7 +29,7 @@ export default function SwingCompare() {
 
   return (
     <Page title="Compare swings">
-      <Card className="p-2">
+      <Card tone="box" className="p-2!">
         <div className="grid grid-cols-2 gap-2">
           {[
             { k: 'a' as const, c: a, r: ra },
@@ -50,7 +50,7 @@ export default function SwingCompare() {
         <div className="mt-2">
           <VideoControls videos={[ra, rb]} />
         </div>
-        <p className="mt-2 text-sm text-stone-600">Tip: step both to the same moment (e.g. the top of the backswing) and compare positions.</p>
+        <p className="mt-2 text-sm text-pencil">Tip: step both to the same moment (e.g. the top of the backswing) and compare positions.</p>
       </Card>
     </Page>
   );
@@ -58,5 +58,5 @@ export default function SwingCompare() {
 
 function ClipVideo({ clip, videoRef }: { clip: SwingClip; videoRef: RefObject<HTMLVideoElement | null> }) {
   const url = useObjectUrl(clip.blob);
-  return <video ref={videoRef} src={url} playsInline muted preload="auto" className="aspect-[3/4] w-full rounded-lg bg-black object-contain" />;
+  return <video ref={videoRef} src={url} playsInline muted preload="auto" className="aspect-[3/4] w-full rounded-[2px] bg-ink object-contain" />;
 }

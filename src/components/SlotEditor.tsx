@@ -23,7 +23,7 @@ export function SlotEditor({ slots, onChange }: { slots: Slot[]; onChange: (s: S
         const s = byDay.get(day);
         return (
           <div key={day} className="grid grid-cols-[3rem_1fr_6.5rem] items-center gap-2">
-            <span className="font-medium text-stone-800">{name.slice(0, 3)}</span>
+            <span className="caps text-base text-ink">{name.slice(0, 3)}</span>
             <select
               aria-label={`${name}: where`}
               className={inputClass}
@@ -53,7 +53,7 @@ export function SlotEditor({ slots, onChange }: { slots: Slot[]; onChange: (s: S
           </div>
         );
       })}
-      <p className="text-sm text-stone-600">
+      <p className="text-sm text-pencil">
         Practice time per week: <strong>{capacityMinutes(nonCourse)} min</strong>
         {slots.some((s) => s.location === 'course') && ' plus your round(s)'}. Be honest. The plan never asks for more.
       </p>

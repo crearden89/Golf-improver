@@ -2,10 +2,14 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../db/db';
 import type { CameraAngle, Curve, StartDirection, Strike } from '../domain/types';
-import { Button, Card, Field, H2, Page, Segmented, inputClass } from '../components/ui';
+import { Button, Card, Field, H2, Page, Segmented, inputClass, primaryButtonClass, secondaryButtonClass } from '../components/ui';
 import { CLUBS, useObjectUrl } from '../components/media';
+import { IconArrowLeft, IconArrowRight } from '../components/icons';
 
 const MAX_MB = 150;
+
+// A file picker's label, made to look like a button. The ring shows keyboard focus on the hidden input.
+const PICK = 'cursor-pointer px-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-course';
 
 export default function SwingNew() {
   const navigate = useNavigate();
@@ -53,36 +57,51 @@ export default function SwingNew() {
   }
 
   const dirs = [
-    { value: 'left', label: '← Left' },
+    {
+      value: 'left',
+      label: (
+        <>
+          <IconArrowLeft /> Left
+        </>
+      ),
+    },
     { value: 'straight', label: 'Straight' },
-    { value: 'right', label: 'Right →' },
+    {
+      value: 'right',
+      label: (
+        <>
+          Right <IconArrowRight />
+        </>
+      ),
+    },
     { value: 'unsure', label: 'Not sure' },
   ] as const;
 
   return (
     <Page title="Add a swing">
-      <Card>
+      <Card tone="box">
         <div className="grid grid-cols-2 gap-2">
-          <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl bg-fairway-800 px-3 text-center font-semibold text-white">
+          <label className={`${primaryButtonClass} ${PICK}`}>
             Record video
             <input type="file" accept="video/*" capture="environment" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
           </label>
-          <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl bg-fairway-100 px-3 text-center font-semibold text-fairway-900">
+          <label className={`${secondaryButtonClass} ${PICK}`}>
             Choose from phone
             <input type="file" accept="video/*,image/*" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
           </label>
         </div>
         {error && (
-          <p role="alert" className="mt-2 text-sm text-red-700">
+          <p role="alert" className="mt-2 text-sm text-mark">
             {error}
           </p>
         )}
         {preview &&
           (isVideo ? (
-            <video src={preview} controls playsInline muted className="mt-3 max-h-96 w-full rounded-xl bg-black" />
+            <video src={preview} controls playsInline muted className="mt-3 max-h-96 w-full rounded-[2px] bg-ink" />
           ) : (
-            <img src={preview} alt="Selected swing" className="mt-3 max-h-96 w-full rounded-xl bg-black object-contain" />
+            <img src={preview} alt="Selected swing" className="mt-3 max-h-96 w-full rounded-[2px] bg-ink object-contain" />
           ))}
+        {!preview && <p className="mt-2 text-sm text-pencil">One swing, 2–5 seconds. Up to {MAX_MB} MB.</p>}
       </Card>
 
       <Card>
@@ -124,7 +143,7 @@ export default function SwingNew() {
         <Field label="Anything else? (optional)">
           <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Usual miss with irons" />
         </Field>
-        <p className="text-sm text-stone-600">Ball flight is the best clue to what’s going on, so tag it if you saw it.</p>
+        <p className="text-sm text-pencil">Ball flight is the best clue to what’s going on, so tag it if you saw it.</p>
       </Card>
       <Button className="w-full" disabled={!file || saving} onClick={save}>
         {saving ? 'Saving…' : 'Save swing'}

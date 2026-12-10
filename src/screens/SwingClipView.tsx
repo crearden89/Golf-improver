@@ -9,7 +9,8 @@ import { getDrill } from '../domain/drills';
 import type { SwingReview } from '../domain/types';
 import { DEFAULT_FRAME_COUNT, evenFramesFromVideo, frameFromPhoto, framesFromVideo, type Frame } from '../ai/frames';
 import { REVIEW_MODEL, ReviewError, costCents } from '../ai/reviewMeta';
-import { Button, LinkButton, Card, H2, Page, Pill } from '../components/ui';
+import { Button, LinkButton, Card, H2, Label, Page, Pill } from '../components/ui';
+import { IconCross, IconTick } from '../components/icons';
 import { ANGLE_LABEL, useObjectUrl } from '../components/media';
 import { VideoControls } from '../components/VideoControls';
 import { downloadBlob } from '../db/backup';
@@ -74,49 +75,51 @@ export default function SwingClipView() {
 
   return (
     <Page title={`${clip.club}`}>
-      <div className="flex flex-wrap gap-1">
-        <Pill>{fmtDate(clip.createdAt)}</Pill>
-        <Pill>{ANGLE_LABEL[clip.angle]}</Pill>
-        <Pill>{describeFlight(profile.handedness, clip.startDirection, clip.curve)}</Pill>
-        {clip.strike !== 'unsure' && <Pill>Strike: {clip.strike}</Pill>}
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-1.5">
+          <Pill>{fmtDate(clip.createdAt)}</Pill>
+          <Pill>{ANGLE_LABEL[clip.angle]}</Pill>
+          {clip.strike !== 'unsure' && <Pill>Strike: {clip.strike}</Pill>}
+        </div>
+        <p className="text-pencil">{describeFlight(profile.handedness, clip.startDirection, clip.curve)}</p>
+        {clip.note && <p className="-rotate-1 font-hand text-2xl leading-tight text-pencil">“{clip.note}”</p>}
       </div>
-      {clip.note && <p className="text-stone-700">“{clip.note}”</p>}
 
-      <Card className="p-2">
+      <Card tone="box" className="p-1.5!">
         {url &&
           (clip.kind === 'video' ? (
-            <video ref={videoRef} src={url} playsInline muted preload="auto" className="max-h-[60vh] w-full rounded-xl bg-black" />
+            <video ref={videoRef} src={url} playsInline muted preload="auto" className="max-h-[60vh] w-full rounded-[2px] bg-ink" />
           ) : (
-            <img src={url} alt="Swing" className="max-h-[60vh] w-full rounded-xl bg-black object-contain" />
+            <img src={url} alt="Swing" className="max-h-[60vh] w-full rounded-[2px] bg-ink object-contain" />
           ))}
         {clip.kind === 'video' && (
-          <div className="mt-2 space-y-2">
+          <div className="space-y-3 p-1.5 pt-2">
             <VideoControls videos={[videoRef]} />
-            <div className="rounded-xl bg-stone-50 p-2">
+            <div className="border-t border-ink/25 pt-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm text-stone-700">
-                  Mark key moments for the coach ({marks.length}/8). Try {MARK_NAMES.join(', ').toLowerCase()}.
+                <p className="text-sm">
+                  Mark key moments for the coach ({marks.length} of 8). Try {MARK_NAMES.join(', ').toLowerCase()}.
                 </p>
-                <button type="button" onClick={addMark} className="min-h-11 shrink-0 rounded-xl bg-fairway-100 px-3 text-sm font-semibold text-fairway-900">
+                <Button variant="secondary" onClick={addMark} className="min-h-11 shrink-0 px-3 text-base">
                   Mark frame
-                </button>
+                </Button>
               </div>
               {marks.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1">
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   {marks.map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setMarks(marks.filter((x) => x !== m))}
-                      className="min-h-11 rounded-full bg-white px-3 text-sm ring-1 ring-stone-300"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-[4px] border-[1.5px] border-rule-strong bg-paper-light px-2.5 font-display text-base font-semibold tabular-nums active:bg-paper-deep"
                       aria-label={`Remove mark at ${m.toFixed(2)} seconds`}
                     >
-                      {m.toFixed(2)}s ✕
+                      {m.toFixed(2)} s <IconCross className="text-mark" />
                     </button>
                   ))}
                 </div>
               )}
-              <p className="mt-1 text-xs text-stone-500">
+              <p className="mt-1.5 text-sm text-pencil">
                 {marks.length >= 2 ? 'The coach will see your marked frames.' : `No marks? The coach gets ${DEFAULT_FRAME_COUNT} evenly spaced frames.`}
               </p>
             </div>
@@ -127,13 +130,16 @@ export default function SwingClipView() {
       <Card>
         <H2>AI coach review</H2>
         {!hasKey ? (
-          <p className="text-stone-700">
-            Add your Anthropic API key in <Link to="/settings" className="font-semibold text-fairway-800 underline">Settings</Link> to get swing
-            reviews.
+          <p>
+            Add your Anthropic API key in{' '}
+            <Link to="/settings" className="font-semibold text-course underline underline-offset-2">
+              Settings
+            </Link>{' '}
+            to get swing reviews.
           </p>
         ) : (
           <>
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-pencil">
               Sends {clip.kind === 'video' ? `${marks.length >= 2 ? marks.length : DEFAULT_FRAME_COUNT} still frames` : 'the photo'} (not the
               video) to Claude. Costs about 5–10 US cents per review.
             </p>
@@ -145,12 +151,12 @@ export default function SwingClipView() {
         {busy && preview.length > 0 && (
           <div className="mt-2 grid grid-cols-4 gap-1">
             {preview.map((f) => (
-              <img key={f.time} src={f.dataUrl} alt={`Frame at ${f.time.toFixed(2)} s`} className="aspect-square w-full rounded object-cover" />
+              <img key={f.time} src={f.dataUrl} alt={`Frame at ${f.time.toFixed(2)} s`} className="aspect-square w-full rounded-[2px] object-cover" />
             ))}
           </div>
         )}
         {error && (
-          <p role="alert" className="mt-2 text-sm text-red-700">
+          <p role="alert" className="mt-2 text-sm text-mark">
             {error}
           </p>
         )}
@@ -186,22 +192,28 @@ function ReviewCard({ review }: { review: SwingReview }) {
   const [added, setAdded] = useState(false);
   return (
     <Card>
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-stone-500">{fmtDate(review.createdAt)}</p>
+      <div className="flex items-center justify-between gap-2">
+        <H2 className="mb-0!">Coach’s review</H2>
         <Pill tone={r.confidence === 'high' ? 'course' : r.confidence === 'medium' ? 'ink' : 'mark'}>{r.confidence} confidence</Pill>
       </div>
-      <p className="mt-1 text-sm font-semibold uppercase tracking-wide text-fairway-700">Main fault</p>
-      <p className="text-lg font-bold">{r.primaryFault}</p>
-      <p className="text-stone-700">{r.whyItMatters}</p>
-      <p className="mt-3 text-sm font-semibold uppercase tracking-wide text-fairway-700">Your one fix</p>
-      <p className="text-stone-900">{r.oneFix}</p>
-      <p className="mt-3 text-sm font-semibold uppercase tracking-wide text-fairway-700">Drill: {r.drill.name}</p>
-      <ol className="list-decimal space-y-1 pl-5 text-stone-800">
-        {r.drill.steps.map((s) => (
-          <li key={s}>{s}</li>
+      <Label>{fmtDate(review.createdAt)}</Label>
+      <Label className="mt-3">Main fault</Label>
+      <p className="font-display text-2xl font-bold leading-tight">{r.primaryFault}</p>
+      <p className="mt-1">{r.whyItMatters}</p>
+      <div className="mt-3 border-l-[3px] border-highlight pl-3">
+        <Label className="text-course">Your one fix</Label>
+        <p className="text-lg leading-snug">{r.oneFix}</p>
+      </div>
+      <Label className="mt-3">Drill: {r.drill.name}</Label>
+      <ol className="mt-1 space-y-1.5">
+        {r.drill.steps.map((s, i) => (
+          <li key={s} className="flex gap-3">
+            <span className="w-4 shrink-0 font-display text-lg font-bold leading-snug text-mark">{i + 1}</span>
+            <span>{s}</span>
+          </li>
         ))}
       </ol>
-      <p className="mt-1 text-sm text-stone-600">Working when: {r.drill.measure}</p>
+      <p className="mt-1.5 text-sm text-pencil">Working when: {r.drill.measure}</p>
       {lib && (
         <Button
           variant="secondary"
@@ -212,20 +224,26 @@ function ReviewCard({ review }: { review: SwingReview }) {
             setAdded(true);
           }}
         >
-          {added ? `Added “${lib.name}” to this week ✓` : `Add “${lib.name}” to this week’s plan`}
+          {added ? (
+            <>
+              <IconTick className="text-xl" /> Added “{lib.name}” to this week
+            </>
+          ) : (
+            `Add “${lib.name}” to this week’s plan`
+          )}
         </Button>
       )}
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-stone-600">What the coach saw</summary>
-        <ul className="mt-1 list-disc pl-5 text-stone-700">
+        <summary className="caps min-h-11 cursor-pointer text-[0.85rem] text-pencil">What the coach saw</summary>
+        <ul className="mt-1 list-disc space-y-1 pl-5 marker:text-pencil">
           {r.observations.map((o) => (
             <li key={o}>{o}</li>
           ))}
         </ul>
-        <p className="mt-2 text-stone-700">
+        <p className="mt-2">
           <strong>Film next time:</strong> {r.filmNextTime}
         </p>
-        <p className="mt-2 text-xs text-stone-400">
+        <p className="mt-2 text-pencil">
           {review.model || REVIEW_MODEL} · about US{costCents(review.inputTokens, review.outputTokens)}¢
         </p>
       </details>

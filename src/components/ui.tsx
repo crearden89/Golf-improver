@@ -74,17 +74,24 @@ const VARIANT: Record<Variant, string> = {
 const BUTTON =
   'inline-flex min-h-12 items-center justify-center gap-2 rounded-[4px] border-[1.5px] px-4 py-2 text-center font-display text-lg font-semibold uppercase leading-tight tracking-[0.06em] transition-colors disabled:cursor-not-allowed';
 
+function buttonClass(variant: Variant) {
+  return `${BUTTON} ${VARIANT[variant]}`;
+}
+/** The button look, for a file picker's label: it acts as a button but can't be one. */
+export const primaryButtonClass = `${BUTTON} ${VARIANT.primary}`;
+export const secondaryButtonClass = `${BUTTON} ${VARIANT.secondary}`;
+
 export function Button({
   variant = 'primary',
   className = '',
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
-  return <button type="button" className={`${BUTTON} ${VARIANT[variant]} ${className}`} {...rest} />;
+  return <button type="button" className={`${buttonClass(variant)} ${className}`} {...rest} />;
 }
 
 export function LinkButton({ to, variant = 'primary', className = '', children }: { to: string; variant?: Variant; className?: string; children: ReactNode }) {
   return (
-    <Link to={to} className={`${BUTTON} ${VARIANT[variant]} ${className}`}>
+    <Link to={to} className={`${buttonClass(variant)} ${className}`}>
       {children}
     </Link>
   );

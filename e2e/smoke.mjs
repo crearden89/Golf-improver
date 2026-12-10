@@ -132,7 +132,7 @@ ok('API key saved');
 
 // --- Swing upload + review (faked)
 await nav('Swing').click();
-await page.getByRole('link', { name: '+ Add a swing video or photo' }).click();
+await page.getByRole('link', { name: 'Add a swing video or photo' }).click();
 await page.locator('input[type=file][accept="video/*,image/*"]').setInputFiles(path.join(here, 'test-swing.webm'));
 await page.getByRole('button', { name: 'Down the line' }).click();
 await page.getByRole('button', { name: 'Fat' }).click();

@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
+import { IconChevronLeft, IconChevronRight, IconRestart } from './icons';
 
 const FRAME = 1 / 30;
 const RATES = [0.25, 0.5, 1];
@@ -42,32 +43,33 @@ export function VideoControls({ videos }: { videos: RefObject<HTMLVideoElement |
     });
   };
 
-  const base = 'min-h-12 whitespace-nowrap rounded-xl px-2 text-sm font-semibold';
-  const btn = `${base} bg-stone-100 active:bg-stone-200`;
+  const base =
+    'inline-flex min-h-12 items-center justify-center gap-1 whitespace-nowrap rounded-[4px] border-[1.5px] px-1.5 font-display text-base font-semibold uppercase tracking-wide';
+  const btn = `${base} border-ink bg-paper-light/70 text-ink active:bg-paper-deep`;
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-[3rem_1fr_1fr_1.3fr] gap-1.5">
         <button type="button" className={btn} onClick={restart} aria-label="Back to start">
-          ⏮
+          <IconRestart className="text-2xl" />
         </button>
         <button type="button" className={btn} onClick={() => step(-FRAME)} aria-label="Back one frame">
-          −1 frame
+          <IconChevronLeft className="text-lg" /> Frame
         </button>
         <button type="button" className={btn} onClick={() => step(FRAME)} aria-label="Forward one frame">
-          +1 frame
+          Frame <IconChevronRight className="text-lg" />
         </button>
-        <button type="button" className={`${base} bg-fairway-800 text-white active:bg-fairway-900`} onClick={toggle}>
+        <button type="button" className={`${base} border-course bg-course text-paper active:bg-course-dark`} onClick={toggle}>
           {playing ? 'Pause' : 'Play'}
         </button>
       </div>
-      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Playback speed">
+      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Playback speed">
         {RATES.map((r) => (
           <button
             key={r}
             type="button"
             aria-pressed={rate === r}
             onClick={() => setRate(r)}
-            className={`min-h-11 rounded-xl text-sm font-semibold ring-1 ${rate === r ? 'bg-fairway-800 text-white ring-fairway-800' : 'bg-white ring-stone-300'}`}
+            className={`${base} min-h-11 ${rate === r ? 'border-ink bg-ink text-paper' : 'border-rule-strong bg-paper-light/60 text-ink active:bg-paper-deep'}`}
           >
             {r === 1 ? 'Normal' : r === 0.5 ? '½ speed' : '¼ speed'}
           </button>

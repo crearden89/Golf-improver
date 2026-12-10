@@ -14,11 +14,11 @@ export function useObjectUrl(blob: Blob | undefined): string | undefined {
 
 export function ClipThumb({ clip, className = '' }: { clip: SwingClip; className?: string }) {
   const url = useObjectUrl(clip.blob);
-  if (!url) return <div className={`bg-stone-200 ${className}`} />;
+  if (!url) return <div className={`bg-paper-deep ${className}`} />;
   return clip.kind === 'video' ? (
-    <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className={`bg-black object-cover ${className}`} />
+    <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className={`bg-ink object-cover ${className}`} />
   ) : (
-    <img src={url} alt="" className={`bg-black object-cover ${className}`} />
+    <img src={url} alt="" className={`bg-ink object-cover ${className}`} />
   );
 }
 

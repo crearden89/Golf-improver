@@ -8,13 +8,16 @@ import { renderText } from '../domain/handedness';
 import { FOCUS_LABEL } from '../domain/focus';
 import { DAY_NAMES, LOCATION_LABEL, weekStartOf } from '../domain/planner';
 import type { PracticeLog } from '../domain/types';
-import { Button, Card, Field, H2, Page, Pill, Stepper, inputClass } from '../components/ui';
+import { Button, Card, Field, H2, Label, Page, Pill, Stepper, inputClass } from '../components/ui';
+import { Mark } from '../components/Scorecard';
+import { IconRestart, IconTick } from '../components/icons';
 import { fmtShort } from '../format';
 
 export default function Practice() {
   const { key, drillId } = useParams();
   const navigate = useNavigate();
-  const ws = weekStartOf(new Date());
+  // Read the clock once, not on every render.
+  const [ws] = useState(() => weekStartOf(new Date()));
   const profile = useLiveQuery(() => db.profile.get('me'));
   const plan = useLiveQuery(() => db.plans.get(ws), [ws]);
   const session = key ? plan?.sessions.find((s) => s.key === key) : undefined;
@@ -24,36 +27,47 @@ export default function Practice() {
     [drill?.id],
   );
   const minutes = session?.minutes ?? drill?.minMinutes ?? 10;
+  const total = minutes * 60;
 
   const [score, setScore] = useState<number>(0);
   const [scored, setScored] = useState(false);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Countdown timer
-  const [remaining, setRemaining] = useState(minutes * 60);
+  // Countdown timer. It counts against the clock, so it stays right if the phone locks mid-drill.
+  // left is null until the timer is first started, so a late-loading plan can still set the minutes.
+  const [left, setLeft] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
-  const tick = useRef<number | undefined>(undefined);
-  useEffect(() => setRemaining(minutes * 60), [minutes]);
+  const endsAt = useRef(0);
   useEffect(() => {
     if (!running) return;
-    tick.current = window.setInterval(() => setRemaining((r) => Math.max(0, r - 1)), 1000);
-    return () => window.clearInterval(tick.current);
+    const id = window.setInterval(() => {
+      const s = Math.max(0, Math.ceil((endsAt.current - Date.now()) / 1000));
+      setLeft(s);
+      if (s === 0) {
+        setRunning(false);
+        navigator.vibrate?.([200, 100, 200]);
+      }
+    }, 250);
+    return () => window.clearInterval(id);
   }, [running]);
-  useEffect(() => {
-    if (remaining === 0 && running) {
-      setRunning(false);
-      navigator.vibrate?.([200, 100, 200]);
-    }
-  }, [remaining, running]);
 
   if (!profile) return null;
   if (key && plan === undefined) return <Page title="Practice">Loading…</Page>;
   if (!drill) return <Page title="Practice">That session isn’t in this week’s plan any more.</Page>;
 
   const h = profile.handedness;
+  const remaining = left ?? total;
   const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
   const ss = String(remaining % 60).padStart(2, '0');
+
+  function startOrPause() {
+    if (running) return setRunning(false);
+    const from = remaining === 0 ? total : remaining;
+    endsAt.current = Date.now() + from * 1000;
+    setLeft(from);
+    setRunning(true);
+  }
 
   async function save() {
     if (!drill) return;
@@ -64,7 +78,7 @@ export default function Practice() {
       drillId: drill.id,
       focus: drill.focus,
       // If the timer wasn't used, count the planned minutes.
-      minutes: remaining === minutes * 60 ? minutes : Math.max(1, Math.round((minutes * 60 - remaining) / 60)),
+      minutes: remaining === total ? minutes : Math.max(1, Math.round((total - remaining) / 60)),
       score: scored ? score : null,
       outOf: drill.measure.outOf,
       note: note.trim(),
@@ -72,57 +86,75 @@ export default function Practice() {
     navigate('/');
   }
 
+  const goal = drill.measure.goal;
+
   return (
     <Page title={drill.name}>
-      <div className="flex flex-wrap gap-2">
-        <Pill tone="course">{FOCUS_LABEL[drill.focus]}</Pill>
-        {session && <Pill>{DAY_NAMES[session.day]}</Pill>}
-        <Pill>{session ? LOCATION_LABEL[session.location] : drill.locations.map((l) => LOCATION_LABEL[l]).join(' / ')}</Pill>
-        <Pill>{minutes} min</Pill>
-        {session?.done && <Pill tone="course">Done ✓</Pill>}
+      <div className="space-y-3">
+        <div className="flex flex-wrap gap-1.5">
+          <Pill tone="course">{FOCUS_LABEL[drill.focus]}</Pill>
+          {session && <Pill>{DAY_NAMES[session.day]}</Pill>}
+          <Pill>{session ? LOCATION_LABEL[session.location] : drill.locations.map((l) => LOCATION_LABEL[l]).join(' / ')}</Pill>
+          <Pill>{minutes} min</Pill>
+          {session?.done && (
+            <Pill tone="course">
+              <IconTick /> Done
+            </Pill>
+          )}
+        </div>
+        <p className="text-lg leading-snug">{drill.why}</p>
+        <p className="text-pencil">
+          <span className="caps text-[0.8rem] text-ink">You’ll need</span> · {drill.equipment}
+        </p>
       </div>
-
-      <Card>
-        <p className="text-stone-700">{drill.why}</p>
-        <p className="mt-2 text-sm text-stone-500">You’ll need: {drill.equipment}</p>
-      </Card>
 
       {session && (
         <Card>
           <H2>1. Warm-up</H2>
-          <p className="text-stone-700">{session.warmUp}</p>
+          <p>{session.warmUp}</p>
         </Card>
       )}
 
       <Card>
         <H2>{session ? '2. ' : ''}The drill</H2>
-        <ol className="list-decimal space-y-2 pl-5 text-stone-800">
-          {drill.steps.map((s) => (
-            <li key={s}>{renderText(s, h)}</li>
+        <ol className="space-y-2">
+          {drill.steps.map((s, i) => (
+            <li key={s} className="flex gap-3">
+              <span className="w-4 shrink-0 font-display text-lg font-bold leading-snug text-mark">{i + 1}</span>
+              <span>{renderText(s, h)}</span>
+            </li>
           ))}
         </ol>
       </Card>
 
-      <Card>
-        <div className="flex items-center justify-between gap-3">
-          <p className="font-mono text-4xl font-bold tabular-nums" aria-live="off" role="timer">
-            {mm}:{ss}
-          </p>
-          <div className="flex gap-2">
-            <Button variant={running ? 'secondary' : 'primary'} onClick={() => setRunning((r) => !r)}>
-              {running ? 'Pause' : remaining === minutes * 60 ? 'Start timer' : 'Resume'}
-            </Button>
-            <Button variant="ghost" onClick={() => (setRunning(false), setRemaining(minutes * 60))}>
-              Reset
-            </Button>
-          </div>
+      <Card tone="box">
+        <div className="flex items-baseline justify-between">
+          <Label>Timer</Label>
+          <Label>{minutes} min</Label>
+        </div>
+        <p className="py-1 text-center font-display text-7xl font-bold leading-none tabular-nums" aria-live="off" role="timer">
+          {mm}:{ss}
+        </p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Button variant={running ? 'secondary' : 'primary'} onClick={startOrPause}>
+            {running ? 'Pause' : left === null ? 'Start timer' : remaining === 0 ? 'Start again' : 'Resume'}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setRunning(false);
+              setLeft(null);
+            }}
+          >
+            <IconRestart className="text-xl" /> Reset
+          </Button>
         </div>
       </Card>
 
       <Card>
         <H2>{session ? '3. ' : ''}Measure</H2>
-        <p className="text-stone-700">
-          {drill.measure.label}, out of {drill.measure.outOf}. It’s working at <strong>{drill.measure.goal}</strong> or more.
+        <p>
+          {drill.measure.label}, out of {drill.measure.outOf}. It’s working at <strong>{goal}</strong> or more.
         </p>
         <Stepper
           label="Your score"
@@ -144,14 +176,26 @@ export default function Practice() {
       {history && history.length > 0 && (
         <Card>
           <H2>Your history on this drill</H2>
-          <ul className="divide-y divide-stone-100 text-sm">
-            {history.slice(0, 8).map((p) => (
-              <li key={p.id} className="flex justify-between gap-2 py-2">
-                <span className="text-stone-600">{fmtShort(p.date)}</span>
-                <span className="font-semibold">{p.score === null ? '–' : `${p.score}/${p.outOf}`}</span>
-                <span className="flex-1 truncate text-right text-stone-500">{p.note}</span>
-              </li>
-            ))}
+          <Label>Circled: you hit the goal of {goal}</Label>
+          <ul className="mt-1 divide-y divide-ink/15">
+            {history.slice(0, 8).map((p) => {
+              const hit = p.score !== null && p.score >= goal;
+              return (
+                <li key={p.id} className="flex items-center gap-3 py-2">
+                  <span className="w-[5.6rem] shrink-0 font-display text-base tabular-nums">{fmtShort(p.date)}</span>
+                  <span className="relative flex h-9 w-14 shrink-0 items-center justify-center font-display text-lg font-semibold tabular-nums">
+                    {p.score === null ? <span className="text-pencil">–</span> : `${p.score}/${p.outOf}`}
+                    {hit && (
+                      <>
+                        <Mark mark="circle" size="h-9 w-14" stretch />
+                        <span className="sr-only"> (goal hit)</span>
+                      </>
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-pencil">{p.note}</span>
+                </li>
+              );
+            })}
           </ul>
         </Card>
       )}
