@@ -3,6 +3,7 @@ import type { PracticeLog, Profile, Round, WeekPlan } from '../domain/types';
 import { chooseFocus } from '../domain/focus';
 import { buildWeekPlan, isoDate, weekStartOf } from '../domain/planner';
 import { nextStage } from '../domain/stages';
+import { newHonoursForRound, type Honour } from '../domain/honours';
 
 export async function getProfile(): Promise<Profile | undefined> {
   return db.profile.get('me');
@@ -44,13 +45,14 @@ export async function setBusyWeek(busy: boolean, today = new Date()) {
   return rebuildPlan(weekStartOf(today), { busy });
 }
 
-/** Save a round, update the stage (never down), and refresh this week's focus. */
-export async function saveRound(round: Round): Promise<{ id: number; promotedTo?: number }> {
+/** Save a round, update the stage (never down), refresh this week's focus, and report new honour board lines. */
+export async function saveRound(round: Round): Promise<{ id: number; promotedTo?: number; honours: Honour[] }> {
   const id = (await db.rounds.put(round)) as number;
   const profile = await getProfile();
+  const rounds = await db.rounds.toArray();
+  const honours = newHonoursForRound(rounds, id);
   let promotedTo: number | undefined;
   if (profile) {
-    const rounds = await db.rounds.toArray();
     const stage = nextStage(rounds, profile.stageReached);
     if (stage > profile.stageReached) {
       promotedTo = stage;
@@ -58,7 +60,7 @@ export async function saveRound(round: Round): Promise<{ id: number; promotedTo?
     }
     await rebuildPlan(weekStartOf(new Date()));
   }
-  return { id, promotedTo };
+  return { id, promotedTo, honours };
 }
 
 export async function deleteRound(id: number) {

@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Course, PracticeLog, Profile, Round, Setting, SwingClip, SwingReview, WeekPlan } from '../domain/types';
+import type { Course, PastScore, PracticeLog, Profile, Round, Setting, SwingClip, SwingReview, WeekPlan } from '../domain/types';
 
 export class GolfDB extends Dexie {
   profile!: EntityTable<Profile, 'id'>;
@@ -10,6 +10,8 @@ export class GolfDB extends Dexie {
   clips!: EntityTable<SwingClip, 'id'>;
   reviews!: EntityTable<SwingReview, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
+  /** Scores typed in from old scorecards, for the handicap. */
+  scores!: EntityTable<PastScore, 'id'>;
 
   constructor(name = 'golf-improver') {
     super(name);
@@ -23,6 +25,8 @@ export class GolfDB extends Dexie {
       reviews: '++id, clipId, createdAt',
       settings: 'key',
     });
+    // Version 2: past scores for the unofficial handicap. Existing data is kept as it is.
+    this.version(2).stores({ scores: '++id, date' });
   }
 }
 

@@ -1,3 +1,5 @@
+import type { HcpFactor } from './handicap';
+
 export type Handedness = 'left' | 'right';
 
 /** Where the tee shot finished, as you see it standing on the tee. */
@@ -43,6 +45,34 @@ export interface Course {
   id?: number;
   name: string;
   pars: number[]; // 18 entries
+  /** Which tees the ratings are for, e.g. "Blue". */
+  tees?: string;
+  /** Scratch Rating for 18 holes (Golf Australia's name for Course Rating), e.g. 70.5. */
+  scratchRating?: number;
+  /** Slope Rating for 18 holes, 55 to 155. */
+  slopeRating?: number;
+  /** Stroke index of each hole, 1 = hardest. */
+  strokeIndex?: number[];
+}
+
+/** A score typed in from an old scorecard, for the handicap only. */
+export interface PastScore {
+  id?: number;
+  /** ISO date, yyyy-mm-dd */
+  date: string;
+  courseId?: number;
+  courseName: string;
+  holes: 9 | 18;
+  /** Which nine, for a 9-hole score. */
+  nine?: 'front' | 'back';
+  score: number;
+}
+
+/** A club in the bag and how far it carries, in metres. */
+export interface BagClub {
+  id: string;
+  name: string;
+  carry: number | null;
 }
 
 /** One practice opportunity in a normal week. day: 0 = Monday … 6 = Sunday */
@@ -62,6 +92,9 @@ export interface Profile {
   selfReportedLeak: FocusArea;
   slots: Slot[];
   createdAt: string;
+  /** Golf Australia consistency factor for the Daily Handicap; asked on the Handicap screen. */
+  hcpFactor?: HcpFactor;
+  bag?: BagClub[];
 }
 
 export interface Drill {
