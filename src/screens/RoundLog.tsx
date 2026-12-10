@@ -6,11 +6,13 @@ import { saveRound, todayIso } from '../db/actions';
 import type { Course, HoleEntry, Round, TeeResult } from '../domain/types';
 import { roundStats } from '../domain/stats';
 import { DEFAULT_PARS } from '../domain/courseForm';
-import { Button, Card, Field, H2, Leader, Page, Segmented, Stepper, inputClass } from '../components/ui';
+import { Button, Card, Field, H2, Label, Leader, Page, Segmented, Stepper, inputClass } from '../components/ui';
 import { HoleSketch } from '../components/HoleSketch';
-import { IconArrowLeft, IconArrowRight } from '../components/icons';
-import { validStrokeIndex } from '../domain/handicapData';
-import { fmtShort } from '../format';
+import { IconArrowLeft, IconArrowRight, IconChevronRight } from '../components/icons';
+import { Mark } from '../components/Scorecard';
+import { scoreMark } from '../domain/marks';
+import { isRated, validStrokeIndex } from '../domain/handicapData';
+import { fmtShort, plural } from '../format';
 
 const DRAFT_KEY = 'roundDraft';
 
@@ -76,32 +78,35 @@ export default function RoundLog() {
         >
           Start logging a round
         </Button>
-        <p className="text-sm text-stone-600">
+        <p className="text-sm text-pencil">
           About 10 seconds per hole. Log as you play, or straight after. Your progress is saved if you close the app.
         </p>
         <Card>
           <H2>Recent rounds</H2>
           {rounds && rounds.length > 0 ? (
-            <ul className="divide-y divide-stone-100">
+            <ul className="divide-y divide-ink/15">
               {rounds.map((r) => {
                 const s = roundStats(r);
                 return (
                   <li key={r.id}>
-                    <Link to={`/round/${r.id}`} className="flex items-center justify-between py-3">
-                      <span>
-                        <span className="block font-semibold">{r.courseName}</span>
-                        <span className="text-sm text-stone-600">
-                          {fmtShort(r.date)} · {s.holesPlayed} holes
+                    <Link to={`/round/${r.id}`} className="flex min-h-14 items-center justify-between gap-3 py-2">
+                      <span className="min-w-0">
+                        <span className="block truncate font-bold">{r.courseName}</span>
+                        <span className="text-sm text-pencil">
+                          {fmtShort(r.date)} · {plural(s.holesPlayed, 'hole')}
                         </span>
                       </span>
-                      <span className="text-2xl font-bold tabular-nums">{s.score}</span>
+                      <span className="flex shrink-0 items-center gap-1">
+                        <span className="font-display text-3xl font-bold tabular-nums">{s.score}</span>
+                        <IconChevronRight className="text-xl text-pencil" />
+                      </span>
                     </Link>
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="text-stone-500">No rounds yet.</p>
+            <p className="text-pencil">No rounds yet.</p>
           )}
         </Card>
       </Page>
@@ -114,11 +119,18 @@ export default function RoundLog() {
     const selected: Course | undefined = courses.find((c) => c.id === draft.courseId);
     return (
       <Page title="New round">
-        <Card>
+        <Card tone="box">
           <Field label="Date">
             <input type="date" className={inputClass} value={draft.date} onChange={(e) => update({ date: e.target.value })} />
           </Field>
-          <Field label="Course">
+          <Field
+            label="Course"
+            hint={
+              selected && !isRated(selected)
+                ? 'No Scratch or Slope Rating saved for this course yet, so the round won’t count for your handicap until you add them in Courses.'
+                : undefined
+            }
+          >
             <select
               className={inputClass}
               value={draft.courseId ?? 'new'}
@@ -132,7 +144,7 @@ export default function RoundLog() {
                   {c.name}
                 </option>
               ))}
-              <option value="new">+ New course</option>
+              <option value="new">A new course</option>
             </select>
           </Field>
           {!selected && (
@@ -153,28 +165,29 @@ export default function RoundLog() {
         </Card>
         <Card>
           <H2>Pars</H2>
-          <p className="mb-2 text-sm text-stone-600">Tap a hole to cycle 3 → 4 → 5. Total par {draft.pars.reduce((a, b) => a + b, 0)}.</p>
-          <div className="grid grid-cols-6 gap-2">
+          <p className="mb-2 text-sm text-pencil">
+            Tap a hole to change its par: 3, then 4, then 5, then back to 3. Total par {draft.pars.reduce((a, b) => a + b, 0)}.
+          </p>
+          <div className="grid grid-cols-6 gap-1.5">
             {draft.pars.map((p, i) => (
               <button
                 key={i}
                 type="button"
                 aria-label={`Hole ${i + 1}, par ${p}`}
-                className="flex min-h-12 flex-col items-center justify-center rounded-lg bg-stone-100 active:bg-stone-200"
+                className="flex min-h-14 flex-col items-center justify-center rounded-[4px] border-[1.5px] border-rule-strong bg-paper-light/70 active:bg-paper-deep"
                 onClick={() => update({ pars: draft.pars.map((x, j) => (j === i ? (x === 5 ? 3 : x + 1) : x)) })}
               >
-                <span className="text-[10px] text-stone-500">{i + 1}</span>
-                <span className="font-bold">{p}</span>
+                <span className="caps text-[0.7rem] text-pencil">Hole {i + 1}</span>
+                <span className="font-display text-xl font-bold leading-none">{p}</span>
               </button>
             ))}
           </div>
         </Card>
-        <div className="flex gap-2">
-          <Button variant="secondary" className="flex-1" onClick={() => setDraft(null)}>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={() => setDraft(null)}>
             Cancel
           </Button>
           <Button
-            className="flex-1"
             disabled={!draft.courseName.trim()}
             onClick={async () => {
               let courseId = draft.courseId;
@@ -298,52 +311,69 @@ export default function RoundLog() {
   // review
   const round: Round = { date: draft.date, courseId: draft.courseId, courseName: draft.courseName, holes: draft.holes };
   const s = roundStats(round);
+  const toPar = s.score - s.par;
+  const sumOf = (from: number, to: number) => draft.holes.filter((h) => h.hole >= from && h.hole <= to).reduce((t, h) => t + h.strokes, 0);
   return (
     <Page title="Check and save">
-      <Card>
-        <p className="text-stone-600">
-          {draft.courseName} · {fmtShort(draft.date)} · {s.holesPlayed} holes
-        </p>
-        <p className="text-5xl font-bold tabular-nums">{s.score}</p>
-        <p className="text-stone-600">
-          {s.score - s.par >= 0 ? '+' : ''}
-          {s.score - s.par} · {s.putts} putts · {s.penalties} penalties · {s.threePutts} three-putts
-        </p>
+      <Card tone="box">
+        <Label>
+          {draft.courseName} · {fmtShort(draft.date)} · {plural(s.holesPlayed, 'hole')}
+        </Label>
+        <div className="flex items-end gap-3">
+          <p data-testid="round-total" className="font-display text-[5.5rem] font-bold leading-[0.85] tracking-tight">
+            {s.score}
+          </p>
+          <p className="pb-1.5 font-display text-2xl font-semibold text-pencil">
+            {toPar === 0 ? 'Level par' : `${toPar > 0 ? '+' : '−'}${Math.abs(toPar)} to par`}
+          </p>
+        </div>
+        <div className="mt-3">
+          <Leader label="Putts" value={s.putts} note={s.threePutts > 0 ? plural(s.threePutts, 'three-putt') : undefined} />
+          <Leader label="Penalty strokes" value={s.penalties} />
+        </div>
       </Card>
       <Card>
         <H2>Holes</H2>
-        <div className="grid grid-cols-9 gap-1 text-center text-sm">
+        <p className="mb-2 text-sm text-pencil">Tap a hole to fix it.</p>
+        <div className="grid grid-cols-6 gap-1.5">
           {draft.holes.map((h, i) => (
             <button
               key={h.hole}
               type="button"
               onClick={() => update({ stage: 'holes', current: i })}
-              className={`min-h-11 rounded-md py-1 ${h.strokes - h.par >= 3 ? 'bg-red-100' : h.strokes - h.par <= 0 ? 'bg-fairway-100' : 'bg-stone-100'}`}
-              aria-label={`Hole ${h.hole}: ${h.strokes}. Tap to edit.`}
+              className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[4px] border-[1.5px] border-rule-strong bg-paper-light/70 active:bg-paper-deep"
+              aria-label={`Hole ${h.hole}, par ${h.par}: ${h.strokes}. Tap to fix it.`}
             >
-              <span className="block text-[10px] text-stone-500">{h.hole}</span>
-              <span className="font-bold">{h.strokes}</span>
+              <span className="caps text-[0.7rem] text-pencil">Hole {h.hole}</span>
+              <span className="relative inline-flex h-8 w-8 items-center justify-center font-display text-xl font-bold leading-none">
+                {h.strokes}
+                <Mark mark={scoreMark(h.strokes, h.par)} />
+              </span>
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs text-stone-500">Tap a hole to fix it.</p>
+        {draft.holes.length === 18 && (
+          <p className="mt-2 font-display text-lg font-semibold tabular-nums">
+            Out {sumOf(1, 9)} · In {sumOf(10, 18)} · Total {s.score}
+          </p>
+        )}
+        <p className="mt-1 text-sm text-pencil">Circled: under par. Boxed: bogey. Two boxes: double bogey or worse.</p>
       </Card>
       <Field label="Notes (optional)">
         <textarea className={inputClass} rows={2} value={draft.notes ?? ''} onChange={(e) => update({ notes: e.target.value })} />
       </Field>
-      <div className="flex gap-2">
-        <Button variant="secondary" className="flex-1" onClick={() => update({ stage: 'holes', current: draft.holes.length - 1 })}>
-          Back
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="secondary" onClick={() => update({ stage: 'holes', current: draft.holes.length - 1 })}>
+          <IconArrowLeft className="shrink-0 text-xl" /> Back
         </Button>
         <Button
-          className="flex-1"
           disabled={saving}
           onClick={async () => {
             setSaving(true);
             const { id, promotedTo } = await saveRound({ ...round, notes: draft.notes });
             setDraft(null);
             await setSetting(DRAFT_KEY, '');
-            navigate(`/round/${id}${promotedTo ? `?promoted=${promotedTo}` : ''}`);
+            navigate(`/round/${id}?saved=1${promotedTo ? `&promoted=${promotedTo}` : ''}`);
           }}
         >
           {saving ? 'Saving…' : 'Save round'}

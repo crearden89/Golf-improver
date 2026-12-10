@@ -101,7 +101,7 @@ for (let i = 0; i < 18; i++) {
   await page.getByRole('button', { name: i === 17 ? 'Finish' : `Hole ${i + 2}`, exact: true }).click();
 }
 await page.getByText('Check and save').waitFor();
-const total = await page.locator('p.text-5xl').textContent();
+const total = await page.getByTestId('round-total').textContent();
 if (total.trim() !== '96') fail(`expected 96, got ${total}`);
 else ok('round total 96');
 await page.getByRole('button', { name: 'Save round' }).click();
