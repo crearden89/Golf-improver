@@ -15,6 +15,7 @@ import Progress from './screens/Progress';
 import Settings from './screens/Settings';
 import Handicap, { PastScoreForm } from './screens/Handicap';
 import Courses from './screens/Courses';
+import Bag from './screens/Bag';
 import { IconBook, IconClub, IconFlag, IconLadder, IconScorecard } from './components/icons';
 
 const NAV = [
@@ -56,6 +57,7 @@ export default function App() {
         <Route path="/handicap/add" element={<PastScoreForm />} />
         <Route path="/courses" element={<Courses />} />
         <Route path="/courses/:id" element={<Courses />} />
+        <Route path="/bag" element={<Bag />} />
         <Route path="*" element={<Today />} />
       </Routes>
       {/* Notebook tabs along the bottom edge of the page; the open tab joins the page. */}

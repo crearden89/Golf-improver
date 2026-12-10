@@ -460,7 +460,7 @@ export const DRILLS: Drill[] = [
     steps: [
       'Hit 8 balls with each of 7-iron, 9-iron, pitching wedge and hybrid.',
       'Ignore the best and worst ball. Note the average carry in metres.',
-      'Write the numbers in your notes. Use them on the course.',
+      'Save them in Your bag. Use them on the course.',
     ],
     measure: { label: 'Clubs with a known carry', outOf: 4, goal: 4 },
   },

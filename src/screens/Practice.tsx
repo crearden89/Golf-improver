@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { logPractice, todayIso } from '../db/actions';
@@ -7,8 +7,9 @@ import { getDrill } from '../domain/drills';
 import { renderText } from '../domain/handedness';
 import { FOCUS_LABEL } from '../domain/focus';
 import { DAY_NAMES, LOCATION_LABEL, weekStartOf } from '../domain/planner';
-import type { PracticeLog } from '../domain/types';
-import { Button, Card, Field, H2, Label, Page, Pill, Stepper, inputClass } from '../components/ui';
+import { DEFAULT_BAG } from '../domain/bag';
+import type { BagClub, PracticeLog } from '../domain/types';
+import { Button, Card, Field, H2, Label, Leader, Page, Pill, Stepper, inputClass } from '../components/ui';
 import { Mark } from '../components/Scorecard';
 import { IconRestart, IconTick } from '../components/icons';
 import { fmtShort } from '../format';
@@ -127,6 +128,8 @@ export default function Practice() {
         </ol>
       </Card>
 
+      {(drill.id === 'distances' || drill.id === 'wedge-matrix') && <Carries bag={profile.bag ?? DEFAULT_BAG} wedges={drill.id === 'wedge-matrix'} />}
+
       <Card tone="box">
         <div className="flex items-baseline justify-between">
           <Label>Timer</Label>
@@ -200,5 +203,35 @@ export default function Practice() {
         </Card>
       )}
     </Page>
+  );
+}
+
+/** The carries saved in Your bag, beside the drills that find them. */
+function Carries({ bag, wedges }: { bag: BagClub[]; wedges: boolean }) {
+  const clubs = bag.filter((c) => !/putter/i.test(c.name) && (!wedges || /wedge/i.test(c.name)));
+  const known = clubs.filter((c) => c.carry !== null);
+  return (
+    <Card tone="box">
+      <div className="flex items-center justify-between gap-2">
+        <H2 className="mb-0!">Your carries</H2>
+        <Link to="/bag" className="caps -my-2 inline-flex min-h-11 items-center text-[0.85rem] text-course underline underline-offset-4">
+          Your bag
+        </Link>
+      </div>
+      {known.length === 0 ? (
+        <p className="text-pencil">None saved yet. Save them in Your bag after the drill.</p>
+      ) : (
+        <>
+          {(wedges ? clubs : known).map((c) => (
+            <Leader key={c.id} label={c.name} value={c.carry === null ? '–' : `${c.carry} m`} />
+          ))}
+          {!wedges && (
+            <p className="mt-1 text-sm text-pencil">
+              {known.length} of {clubs.length} clubs have a carry.
+            </p>
+          )}
+        </>
+      )}
+    </Card>
   );
 }

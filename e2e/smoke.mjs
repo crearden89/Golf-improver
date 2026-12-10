@@ -86,11 +86,31 @@ await page.getByText('30 of 30 min planned').waitFor();
 ok('busy week = 30 min');
 await page.getByRole('button', { name: 'Back to my normal week' }).click();
 
+// --- Your bag: save a 7-iron carry
+await page.getByRole('link', { name: 'Settings' }).click();
+await page.getByRole('link', { name: /Your bag/ }).click();
+await page.getByLabel('7-iron: carry in metres').fill('135');
+await page.getByLabel('8-iron: carry in metres').fill('9');
+await page.getByLabel('8-iron: carry in metres').blur();
+await page.getByText('Whole metres, from 10 to 350.').waitFor();
+await page.getByLabel('8-iron: carry in metres').fill('');
+await page.getByRole('button', { name: 'Done' }).click();
+await page.getByRole('heading', { name: 'Your book' }).waitFor();
+if (!(await page.getByRole('link', { name: /Your bag.*1 carry/ }).count())) fail('bag carry not saved');
+else ok('bag refuses a 9 m carry and saves the 7-iron at 135 m');
+
 // --- Log an 18-hole round where 3-putts are the big leak
 await nav('Round').click();
 await page.getByRole('button', { name: 'Start logging a round' }).click();
 await page.getByLabel('Course name').fill('Test Links');
 await page.getByRole('button', { name: 'Start' }).click();
+// The bag on the hole page picks the club for 130 m to the flag.
+await page.getByRole('button', { name: 'Bag' }).click();
+await page.getByLabel('Metres to the flag').fill('130');
+const pick = await page.getByRole('region', { name: 'Your bag' }).locator('mark').textContent();
+if (pick !== '7-iron') fail(`bag picked ${pick} for 130 m`);
+else ok('hole page bag picks the 7-iron for 130 m');
+await page.getByRole('button', { name: 'Close the bag' }).click();
 for (let i = 0; i < 18; i++) {
   if (i < 6) {
     await page.getByRole('button', { name: 'Putts: one more', exact: true }).click();

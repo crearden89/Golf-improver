@@ -8,7 +8,8 @@ import { roundStats } from '../domain/stats';
 import { DEFAULT_PARS } from '../domain/courseForm';
 import { Button, Card, Field, H2, Label, Leader, Page, Segmented, Stepper, inputClass } from '../components/ui';
 import { HoleSketch } from '../components/HoleSketch';
-import { IconArrowLeft, IconArrowRight, IconChevronRight } from '../components/icons';
+import { IconArrowLeft, IconArrowRight, IconBag, IconChevronRight } from '../components/icons';
+import { BagPanel } from '../components/BagPanel';
 import { Mark } from '../components/Scorecard';
 import { scoreMark } from '../domain/marks';
 import { isRated, validStrokeIndex } from '../domain/handicapData';
@@ -45,6 +46,7 @@ export default function RoundLog() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [bagOpen, setBagOpen] = useState(false);
 
   useEffect(() => {
     getSetting(DRAFT_KEY).then((v) => {
@@ -244,9 +246,23 @@ export default function RoundLog() {
               />
             </div>
             <p className="truncate text-sm text-pencil">{draft.courseName}</p>
-            <p className="font-hand text-3xl leading-none text-pencil">{running === 0 ? 'Level so far' : `${running > 0 ? '+' : ''}${running} so far`}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-hand text-3xl leading-none text-pencil">{running === 0 ? 'Level so far' : `${running > 0 ? '+' : ''}${running} so far`}</p>
+              <button
+                type="button"
+                aria-expanded={bagOpen}
+                aria-controls="bag-panel"
+                onClick={() => setBagOpen(!bagOpen)}
+                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[4px] border-[1.5px] px-2.5 font-display text-base font-semibold uppercase tracking-wide ${
+                  bagOpen ? 'border-ink bg-ink text-paper' : 'border-ink bg-paper-light/70 text-ink active:bg-paper-deep'
+                }`}
+              >
+                <IconBag className="text-xl" /> Bag
+              </button>
+            </div>
           </div>
         </div>
+        {bagOpen && <BagPanel id="bag-panel" onClose={() => setBagOpen(false)} />}
         <Card>
           <Stepper label="Strokes" size="lg" value={h.strokes} min={1} max={15} onChange={(v) => setHole({ strokes: v })} />
           <Stepper label="Putts" value={h.putts} max={6} onChange={(v) => setHole({ putts: v })} />

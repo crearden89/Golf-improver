@@ -33,13 +33,16 @@ export default function Settings() {
 function BookCard() {
   const hcp = useHandicap();
   const courseCount = useLiveQuery(() => db.courses.count(), []);
+  const bag = useLiveQuery(() => db.profile.get('me').then((p) => p?.bag ?? null), []);
   const index = hcp?.record.index ?? null;
+  const carries = bag ? bag.filter((c) => c.carry !== null).length : 0;
   return (
     <Card>
       <H2>Your book</H2>
       <ul className="divide-y divide-ink/15">
         <ContentsLine to="/handicap" label="Handicap" note={<Pill tone="mark">Unofficial</Pill>} value={index !== null ? index.toFixed(1) : 'Not yet'} />
         <ContentsLine to="/courses" label="Courses" value={courseCount === undefined ? '' : plural(courseCount, 'course')} />
+        <ContentsLine to="/bag" label="Your bag" value={carries > 0 ? plural(carries, 'carry', 'carries') : 'No carries yet'} />
       </ul>
     </Card>
   );
