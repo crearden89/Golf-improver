@@ -13,6 +13,8 @@ import SwingClipView from './screens/SwingClipView';
 import SwingCompare from './screens/SwingCompare';
 import Progress from './screens/Progress';
 import Settings from './screens/Settings';
+import Handicap, { PastScoreForm } from './screens/Handicap';
+import Courses from './screens/Courses';
 import { IconBook, IconClub, IconFlag, IconLadder, IconScorecard } from './components/icons';
 
 const NAV = [
@@ -50,6 +52,10 @@ export default function App() {
         <Route path="/swing/:id" element={<SwingClipView />} />
         <Route path="/progress" element={<Progress />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/handicap" element={<Handicap />} />
+        <Route path="/handicap/add" element={<PastScoreForm />} />
+        <Route path="/courses" element={<Courses />} />
+        <Route path="/courses/:id" element={<Courses />} />
         <Route path="*" element={<Today />} />
       </Routes>
       {/* Notebook tabs along the bottom edge of the page; the open tab joins the page. */}

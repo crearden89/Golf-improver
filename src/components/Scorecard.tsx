@@ -16,13 +16,15 @@ const SQUARE = 'M3.9 4.2c6.7-.4 13.3-.3 20 0 .3 6.6.3 13.2-.1 19.7-6.6.3-13.2.3-
 const SQUARE_IN = 'M7 7.2c4.6-.2 9.3-.2 14 0 .2 4.6.2 9.1-.1 13.7-4.6.2-9.2.2-13.8 0-.2-4.6-.2-9.1-.1-13.7z';
 
 /** A pencil mark centred over a number (the parent needs `relative`). */
-export function Mark({ mark, size = 'h-[1.9rem] w-[1.9rem]' }: { mark: ScoreMark; size?: string }) {
+export function Mark({ mark, size = 'h-[1.9rem] w-[1.9rem]', stretch = false }: { mark: ScoreMark; size?: string; stretch?: boolean }) {
   if (mark === 'none') return null;
   const circle = mark === 'circle' || mark === 'double-circle';
   return (
     <svg
       viewBox="0 0 28 28"
       aria-hidden
+      // stretch: the circle becomes an oval to fit a wider number, keeping an even pencil line.
+      preserveAspectRatio={stretch ? 'none' : undefined}
       className={`pointer-events-none absolute left-1/2 top-1/2 ${size} -translate-x-1/2 -translate-y-1/2 ${circle ? 'text-mark' : 'text-ink/75'}`}
       fill="none"
       stroke="currentColor"
@@ -30,9 +32,9 @@ export function Mark({ mark, size = 'h-[1.9rem] w-[1.9rem]' }: { mark: ScoreMark
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d={circle ? CIRCLE : SQUARE} />
-      {mark === 'double-circle' && <path d={CIRCLE_IN} />}
-      {mark === 'double-square' && <path d={SQUARE_IN} />}
+      <path d={circle ? CIRCLE : SQUARE} vectorEffect={stretch ? 'non-scaling-stroke' : undefined} />
+      {mark === 'double-circle' && <path d={CIRCLE_IN} vectorEffect={stretch ? 'non-scaling-stroke' : undefined} />}
+      {mark === 'double-square' && <path d={SQUARE_IN} vectorEffect={stretch ? 'non-scaling-stroke' : undefined} />}
     </svg>
   );
 }
