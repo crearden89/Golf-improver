@@ -1,6 +1,10 @@
+import { APP_NAME } from '../brand';
 import { db } from './db';
 
 export const BACKUP_VERSION = 2;
+/** The tag keeps the app's first name, so backups made before the rename still restore. */
+const BACKUP_APP = 'golf-improver';
+const NOT_A_BACKUP = `This file is not a ${APP_NAME} backup.`;
 const SECRET_KEYS = new Set(['anthropicApiKey']);
 
 /** Export everything except video/photo files and the API key, as JSON text. */
@@ -18,7 +22,7 @@ export async function exportBackup(): Promise<string> {
   ]);
   return JSON.stringify(
     {
-      app: 'golf-improver',
+      app: BACKUP_APP,
       version: BACKUP_VERSION,
       exportedAt: new Date().toISOString(),
       profile,
@@ -39,8 +43,13 @@ export async function exportBackup(): Promise<string> {
 
 /** Replace all data (except saved videos and the API key) with a backup. */
 export async function importBackup(text: string): Promise<void> {
-  const data = JSON.parse(text);
-  if (data?.app !== 'golf-improver') throw new Error('This file is not a Golf Improver backup.');
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(NOT_A_BACKUP);
+  }
+  if (data?.app !== BACKUP_APP) throw new Error(NOT_A_BACKUP);
   await db.transaction('rw', [db.profile, db.courses, db.rounds, db.plans, db.practice, db.reviews, db.settings, db.scores], async () => {
     await Promise.all([db.profile.clear(), db.courses.clear(), db.rounds.clear(), db.plans.clear(), db.practice.clear(), db.reviews.clear(), db.scores.clear()]);
     await db.profile.bulkPut(data.profile ?? []);

@@ -238,7 +238,7 @@ function BackupCard() {
         )}
       </p>
       <div className="mt-3 grid gap-2">
-        <Button onClick={async () => downloadText(`golf-improver-backup-${isoDate(new Date())}.json`, await exportBackup())}>
+        <Button onClick={async () => downloadText(`circled-backup-${isoDate(new Date())}.json`, await exportBackup())}>
           Export backup (everything but videos)
         </Button>
         <Button

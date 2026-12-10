@@ -13,6 +13,7 @@ export class GolfDB extends Dexie {
   /** Scores typed in from old scorecards, for the handicap. */
   scores!: EntityTable<PastScore, 'id'>;
 
+  // The app's first name: renaming the database would leave everyone's data behind.
   constructor(name = 'golf-improver') {
     super(name);
     this.version(1).stores({

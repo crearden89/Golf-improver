@@ -11,8 +11,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Golf Improver',
-        short_name: 'Golf',
+        name: 'Circled',
+        short_name: 'Circled',
         description: 'Break 100, then 90, then 80, with a plan that fits your week.',
         theme_color: '#1f4d36',
         background_color: '#f4eedf',
@@ -22,7 +22,8 @@ export default defineConfig({
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          // The same design shrunk into the middle, for Android's round and squircle crops.
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

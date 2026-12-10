@@ -60,6 +60,21 @@ await page.route('https://api.anthropic.com/**', async (route) => {
 
 await page.goto(BASE);
 
+// --- The name, on the page, the opening screen and the home screen
+await page.getByLabel('First name (optional)').waitFor();
+const title = await page.title();
+const opening = await page.getByRole('heading', { name: 'Circled', exact: true }).count();
+const manifest = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();
+if (title !== 'Circled' || !opening || manifest.name !== 'Circled' || manifest.short_name !== 'Circled')
+  fail(`name: title ${title}, opening heading ${opening}, manifest ${manifest.name} / ${manifest.short_name}`);
+else ok('named Circled: page title, opening screen and home-screen name');
+const maskable = manifest.icons.find((i) => i.purpose === 'maskable');
+const iconPaths = [...manifest.icons.map((i) => i.src), 'apple-touch-icon.png', 'favicon.svg'];
+const missing = [];
+for (const src of iconPaths) if (!(await page.request.get(`${BASE}/${src}`)).ok()) missing.push(src);
+if (maskable?.src !== 'icon-maskable-512.png' || missing.length) fail(`icons: maskable ${maskable?.src}, missing ${missing.join(', ')}`);
+else ok('home-screen icons load, with a separate maskable icon');
+
 // --- Onboarding
 await page.getByLabel('First name (optional)').fill('Sam');
 await page.getByRole('button', { name: 'Left-handed' }).click();
@@ -212,6 +227,8 @@ await page.getByRole('link', { name: 'Settings' }).click();
 const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Export backup/ }).click()]);
 const fs = await import('node:fs/promises');
 const backup = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
+if (!/^circled-backup-\d{4}-\d{2}-\d{2}\.json$/.test(download.suggestedFilename())) fail(`backup file named ${download.suggestedFilename()}`);
+else ok('backup file is named circled-backup-<date>.json');
 if (backup.rounds.length !== 1 || JSON.stringify(backup).includes('sk-ant-test-key')) fail('backup content wrong or contains the key');
 else ok('backup exports the round and leaves out the API key');
 

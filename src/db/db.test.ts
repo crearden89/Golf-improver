@@ -62,6 +62,17 @@ describe('backup', () => {
     expect(await db.profile.count()).toBe(1);
     expect(await db.scores.count()).toBe(0);
   });
+
+  it("refuses another app's file by the app's name, and keeps what's on the phone", async () => {
+    await db.scores.add({ date: '2026-09-01', courseId: 1, courseName: 'Albert Park', holes: 18, score: 101 });
+    const other = JSON.stringify({ app: 'something-else', version: 1, profile: [], scores: [] });
+    await expect(importBackup(other)).rejects.toThrow('This file is not a Circled backup.');
+    expect(await db.scores.count()).toBe(1);
+  });
+
+  it('refuses a file that is not a backup at all with the same plain message', async () => {
+    await expect(importBackup('PK\u0003\u0004 not json')).rejects.toThrow('This file is not a Circled backup.');
+  });
 });
 
 describe('saving a round', () => {
