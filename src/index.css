@@ -1,23 +1,79 @@
 @import "tailwindcss";
 
+/*
+  Yardage-book look: cream paper, ink, pencil, course green.
+  Contrast checked (WCAG): ink on paper 12.9:1, pencil on paper 5.7:1 (4.9:1 on paper-deep),
+  mark red on paper 5.7:1, paper on course green 8.4:1, gold on course green 5.7:1,
+  ink on highlighter 11.4:1, rule-strong (input borders) 3.6:1 on paper.
+*/
 @theme {
-  --color-fairway-50: #f0fdf4;
-  --color-fairway-100: #dcfce7;
-  --color-fairway-600: #16a34a;
-  --color-fairway-700: #15803d;
-  --color-fairway-800: #166534;
-  --color-fairway-900: #14532d;
-  --color-sand: #f7f7f2;
+  --color-paper: #f4eedf;
+  --color-paper-light: #fbf8f0;
+  --color-paper-deep: #e8dec6;
+  --color-ink: #1e2a22;
+  --color-pencil: #5a5f55;
+  --color-rule: #cdbfa2;
+  --color-rule-strong: #857c68;
+  --color-mark: #b42318;
+  --color-course: #1f4d36;
+  --color-course-dark: #163a28;
+  --color-course-light: #d7e3d3;
+  --color-highlight: #f6e27a;
+  --color-gold: #e2c46b;
+
+  /* Older names, mapped onto the new palette until every screen has moved over. */
+  --color-fairway-50: #eef3ea;
+  --color-fairway-100: #d7e3d3;
+  --color-fairway-600: #2e6a4c;
+  --color-fairway-700: #1f4d36;
+  --color-fairway-800: #1f4d36;
+  --color-fairway-900: #163a28;
+  --color-sand: #f4eedf;
+
+  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", ui-sans-serif, sans-serif;
+  --font-hand: "Caveat", "Bradley Hand", "Segoe Print", cursive;
 }
 
-html, body, #root { height: 100%; }
+html, body, #root { min-height: 100%; }
 body {
-  background: var(--color-sand);
-  color: #1c1917;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--color-paper);
+  /* A faint paper grain, drawn once as a tile. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .3 0 0 0 0 .2 .11 0 0 0 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+  color: var(--color-ink);
+  font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
 .safe-top { padding-top: env(safe-area-inset-top); }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+/* The iPhone status bar shows white text when the app runs from the home screen: give it green to sit on. */
+.status-strip { position: fixed; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: var(--color-course); z-index: 30; }
 input, select, textarea, button { font-size: 16px; } /* stops iOS zooming into inputs */
+
+/* Small printed capitals, like the labels on a scorecard. */
+@utility caps {
+  font-family: var(--font-display);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* Dotted leader between a label and its value: "Putting ······ 4.2". */
+@utility leader {
+  flex: 1 1 0%;
+  min-width: 1.25rem;
+  border-bottom: 2px dotted color-mix(in srgb, var(--color-ink) 40%, transparent);
+  transform: translateY(-0.3em);
+}
+
+/* Yellow highlighter, kept for "do this next". */
+@utility highlighter {
+  background-image: linear-gradient(100deg, transparent 0 0.6%, var(--color-highlight) 1.5% 97%, transparent 99%);
+  background-size: 100% 72%;
+  background-position: 0 75%;
+  background-repeat: no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  padding-inline: 0.2em;
+}

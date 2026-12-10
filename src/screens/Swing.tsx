@@ -37,7 +37,7 @@ export default function Swing() {
               </p>
               <div className="flex flex-wrap gap-1">
                 <Pill>{ANGLE_LABEL[c.angle]}</Pill>
-                {reviewed?.has(c.id!) && <Pill tone="green">Reviewed</Pill>}
+                {reviewed?.has(c.id!) && <Pill tone="course">Reviewed</Pill>}
               </div>
             </div>
           </Link>

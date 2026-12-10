@@ -33,6 +33,14 @@ export function weekStartOf(d: Date): string {
   return isoDate(x);
 }
 
+/** ISO week number (weeks run Monday to Sunday; week 1 holds the year's first Thursday). */
+export function isoWeek(d: Date): number {
+  const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  x.setUTCDate(x.getUTCDate() + 3 - ((x.getUTCDay() + 6) % 7)); // that week's Thursday
+  const jan1 = Date.UTC(x.getUTCFullYear(), 0, 1);
+  return Math.floor((x.getTime() - jan1) / 86_400_000 / 7) + 1;
+}
+
 export function isoDate(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');

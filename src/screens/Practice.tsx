@@ -75,11 +75,11 @@ export default function Practice() {
   return (
     <Page title={drill.name}>
       <div className="flex flex-wrap gap-2">
-        <Pill tone="green">{FOCUS_LABEL[drill.focus]}</Pill>
+        <Pill tone="course">{FOCUS_LABEL[drill.focus]}</Pill>
         {session && <Pill>{DAY_NAMES[session.day]}</Pill>}
         <Pill>{session ? LOCATION_LABEL[session.location] : drill.locations.map((l) => LOCATION_LABEL[l]).join(' / ')}</Pill>
         <Pill>{minutes} min</Pill>
-        {session?.done && <Pill tone="green">Done ✓</Pill>}
+        {session?.done && <Pill tone="course">Done ✓</Pill>}
       </div>
 
       <Card>

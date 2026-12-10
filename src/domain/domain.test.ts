@@ -3,7 +3,7 @@ import { describeFlight, renderText, sides } from './handedness';
 import { roundStats } from './stats';
 import { gateStatus, nextStage, stageForTypicalScore } from './stages';
 import { chooseFocus, rankLeaks } from './focus';
-import { buildWeekPlan, capacityMinutes, commitmentKept, plannedMinutes, weekStartOf, BUSY_SLOTS } from './planner';
+import { buildWeekPlan, capacityMinutes, commitmentKept, isoWeek, plannedMinutes, weekStartOf, BUSY_SLOTS } from './planner';
 import { DRILLS, getDrill } from './drills';
 import { evenFrameTimes, fitWithin } from '../ai/frameTimes';
 import type { HoleEntry, Round, Slot } from './types';
@@ -192,6 +192,16 @@ describe('planner', () => {
     expect(weekStartOf(new Date(2026, 11, 9))).toBe('2026-12-07'); // Wed 9 Dec 2026
     expect(weekStartOf(new Date(2026, 11, 13))).toBe('2026-12-07'); // Sun
     expect(weekStartOf(new Date(2026, 11, 14))).toBe('2026-12-14'); // Mon
+  });
+});
+
+describe('week number', () => {
+  it('numbers weeks the ISO way, Monday to Sunday, for the running head', () => {
+    expect(isoWeek(new Date(2026, 11, 10))).toBe(50); // Thu 10/12/2026
+    expect(isoWeek(new Date(2025, 11, 29))).toBe(1); // Mon 29/12/2025 starts week 1 of 2026
+    expect(isoWeek(new Date(2026, 11, 31))).toBe(53); // 2026 has 53 weeks
+    expect(isoWeek(new Date(2027, 0, 3))).toBe(53); // Sun 03/01/2027 still in week 53
+    expect(isoWeek(new Date(2027, 0, 4))).toBe(1);
   });
 });
 

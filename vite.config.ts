@@ -14,8 +14,8 @@ export default defineConfig({
         name: 'Golf Improver',
         short_name: 'Golf',
         description: 'Break 100, then 90, then 80, with a plan that fits your week.',
-        theme_color: '#14532d',
-        background_color: '#f7f7f2',
+        theme_color: '#1f4d36',
+        background_color: '#f4eedf',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
@@ -26,7 +26,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // woff2: the bundled fonts, so the app looks the same offline.
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
         navigateFallback: '/index.html',
       },
     }),

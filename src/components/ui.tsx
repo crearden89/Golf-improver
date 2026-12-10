@@ -1,42 +1,89 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { RunningHead } from './RunningHead';
 
-export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  // Default to a white card unless the caller sets its own background or ring.
-  const bg = /(^|\s)bg-/.test(className) ? '' : 'bg-white';
-  const ring = /(^|\s)ring-/.test(className) ? '' : 'ring-1 ring-stone-200';
-  return <section className={`rounded-2xl p-4 shadow-sm ${bg} ${ring} ${className}`}>{children}</section>;
+/*
+  Shared pieces in the yardage-book style: ruled sections on cream paper, printed capitals for
+  labels and numbers, squarer corners, no shadows.
+*/
+
+type CardTone = 'rule' | 'box' | 'next' | 'cover';
+
+/**
+ * A section of the page.
+ * - rule: a ruled-off section (the default)
+ * - box: a ruled box, for forms and notes
+ * - next: the one thing to do next (with a highlighted heading)
+ * - cover: green, like the book's cover, for the stage and the honour board
+ */
+export function Card({ children, className = '', tone = 'rule' }: { children: ReactNode; className?: string; tone?: CardTone }) {
+  if (tone === 'cover') {
+    return (
+      <section className={`rounded-[4px] bg-course p-1.5 text-paper ${className}`}>
+        <div className="rounded-[2px] border border-gold/60 p-3">{children}</div>
+      </section>
+    );
+  }
+  const look = {
+    rule: 'border-t-[1.5px] border-ink pt-3',
+    box: 'rounded-[4px] border-[1.5px] border-ink bg-paper-light/70 p-3',
+    next: 'rounded-[4px] border-2 border-ink bg-paper-light/70 p-3',
+  }[tone];
+  return <section className={`${look} ${className}`}>{children}</section>;
 }
 
-export function H2({ children }: { children: ReactNode }) {
-  return <h2 className="mb-2 text-lg font-semibold text-stone-900">{children}</h2>;
+export function H2({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <h2 className={`mb-2 font-display text-xl font-bold uppercase leading-tight tracking-wide text-ink ${className}`}>{children}</h2>;
+}
+
+/** Small printed capitals above a value or a list. */
+export function Label({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <p className={`caps text-[0.8rem] text-pencil ${className}`}>{children}</p>;
+}
+
+/** A label, a dotted leader and a value: "Putting ······ 4.2 (aim 2)". */
+export function Leader({ label, value, note, className = '' }: { label: ReactNode; value: ReactNode; note?: ReactNode; className?: string }) {
+  return (
+    <div className={`flex items-baseline gap-2 py-1 ${className}`}>
+      <span className="min-w-0">{label}</span>
+      <span aria-hidden className="leader" />
+      <span className="shrink-0 font-display text-lg font-semibold tabular-nums">{value}</span>
+      {note && <span className="shrink-0 text-sm text-pencil">{note}</span>}
+    </div>
+  );
+}
+
+/** Yellow highlighter: kept for "do this next". */
+export function Highlight({ children }: { children: ReactNode }) {
+  return <mark className="highlighter bg-transparent text-ink">{children}</mark>;
+}
+
+/** A handwritten pencil note. */
+export function Hand({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <span className={`font-hand text-[1.4em] leading-none ${className}`}>{children}</span>;
 }
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const VARIANT: Record<Variant, string> = {
-  primary: 'bg-fairway-800 text-white active:bg-fairway-900 disabled:bg-stone-300',
-  secondary: 'bg-fairway-100 text-fairway-900 active:bg-fairway-50 disabled:text-stone-400',
-  ghost: 'bg-transparent text-fairway-800 underline-offset-2 active:underline',
-  danger: 'bg-red-50 text-red-700 ring-1 ring-red-200 active:bg-red-100',
+  primary: 'border-course bg-course text-paper active:bg-course-dark disabled:border-rule disabled:bg-rule disabled:text-pencil',
+  secondary: 'border-ink bg-transparent text-ink active:bg-paper-deep disabled:border-rule-strong disabled:text-pencil',
+  ghost: 'border-transparent bg-transparent text-course underline decoration-1 underline-offset-4 active:bg-paper-deep',
+  danger: 'border-mark bg-transparent text-mark active:bg-mark/10',
 };
+const BUTTON =
+  'inline-flex min-h-12 items-center justify-center gap-2 rounded-[4px] border-[1.5px] px-4 py-2 text-center font-display text-lg font-semibold uppercase leading-tight tracking-[0.06em] transition-colors disabled:cursor-not-allowed';
 
 export function Button({
   variant = 'primary',
   className = '',
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
-  return (
-    <button
-      type="button"
-      className={`min-h-12 rounded-xl px-4 py-2 font-semibold transition-colors disabled:cursor-not-allowed ${VARIANT[variant]} ${className}`}
-      {...rest}
-    />
-  );
+  return <button type="button" className={`${BUTTON} ${VARIANT[variant]} ${className}`} {...rest} />;
 }
 
 export function LinkButton({ to, variant = 'primary', className = '', children }: { to: string; variant?: Variant; className?: string; children: ReactNode }) {
   return (
-    <Link to={to} className={`flex min-h-12 items-center justify-center rounded-xl px-4 py-2 text-center font-semibold transition-colors ${VARIANT[variant]} ${className}`}>
+    <Link to={to} className={`${BUTTON} ${VARIANT[variant]} ${className}`}>
       {children}
     </Link>
   );
@@ -48,33 +95,41 @@ export function Stepper({
   onChange,
   min = 0,
   max = 20,
+  size = 'md',
 }: {
   label: string;
   value: number;
   onChange: (v: number) => void;
   min?: number;
   max?: number;
+  size?: 'md' | 'lg';
 }) {
+  const box = size === 'lg' ? 'h-16 w-16 text-4xl' : 'h-12 w-12 text-3xl';
+  const out = size === 'lg' ? 'h-16 w-20 text-5xl' : 'h-12 w-14 text-3xl';
+  const btn = `${box} flex items-center justify-center border-[1.5px] border-ink bg-paper-light/70 font-display font-semibold leading-none text-ink active:bg-paper-deep disabled:border-rule-strong disabled:text-rule-strong`;
   return (
-    <div className="flex items-center justify-between gap-2 py-1">
-      <span className="text-stone-700">{label}</span>
-      <div className="flex items-center gap-2">
+    <div className="flex items-center justify-between gap-3 py-1.5">
+      <span className={size === 'lg' ? 'font-display text-2xl font-bold uppercase tracking-wide' : 'text-ink'}>{label}</span>
+      <div className="flex items-center">
         <button
           type="button"
           aria-label={`${label}: one less`}
-          className="h-12 w-12 rounded-xl bg-stone-100 text-2xl font-bold active:bg-stone-200 disabled:opacity-40"
+          className={`${btn} rounded-l-[4px]`}
           onClick={() => onChange(Math.max(min, value - 1))}
           disabled={value <= min}
         >
           −
         </button>
-        <output aria-live="polite" className="w-10 text-center text-2xl font-bold tabular-nums">
+        <output
+          aria-live="polite"
+          className={`${out} flex items-center justify-center border-y-[1.5px] border-ink font-display font-bold leading-none tabular-nums`}
+        >
           {value}
         </output>
         <button
           type="button"
           aria-label={`${label}: one more`}
-          className="h-12 w-12 rounded-xl bg-stone-100 text-2xl font-bold active:bg-stone-200 disabled:opacity-40"
+          className={`${btn} rounded-r-[4px]`}
           onClick={() => onChange(Math.min(max, value + 1))}
           disabled={value >= max}
         >
@@ -94,22 +149,22 @@ export function Segmented<T extends string>({
 }: {
   label?: string;
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: ReactNode }[];
   onChange: (v: T) => void;
   cols?: number;
 }) {
   return (
-    <fieldset className="py-1">
-      {label && <legend className="mb-1 text-stone-700">{label}</legend>}
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+    <fieldset className="py-1.5">
+      {label && <legend className="mb-1 text-ink">{label}</legend>}
+      <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {options.map((o) => (
           <button
             key={o.value}
             type="button"
             aria-pressed={value === o.value}
             onClick={() => onChange(o.value)}
-            className={`min-h-12 rounded-xl px-2 text-sm font-semibold ring-1 ${
-              value === o.value ? 'bg-fairway-800 text-white ring-fairway-800' : 'bg-white text-stone-800 ring-stone-300'
+            className={`inline-flex min-h-12 items-center justify-center gap-1 rounded-[4px] border-[1.5px] px-2 font-display text-base font-semibold uppercase tracking-wide ${
+              value === o.value ? 'border-ink bg-ink text-paper' : 'border-rule-strong bg-paper-light/60 text-ink active:bg-paper-deep'
             }`}
           >
             {o.label}
@@ -122,34 +177,59 @@ export function Segmented<T extends string>({
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
-    <label className="block py-1">
-      <span className="mb-1 block text-stone-700">{label}</span>
+    <label className="block py-1.5">
+      <span className="caps mb-1 block text-[0.8rem] text-pencil">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-sm text-stone-500">{hint}</span>}
+      {hint && <span className="mt-1 block text-sm text-pencil">{hint}</span>}
     </label>
   );
 }
 
-export const inputClass = 'w-full rounded-xl border border-stone-300 bg-white px-3 py-3 focus:border-fairway-700 focus:outline-none';
+export const inputClass =
+  'w-full rounded-[4px] border-[1.5px] border-rule-strong bg-paper-light px-3 py-3 text-ink placeholder:text-pencil/80 focus:border-course focus:outline-none focus:ring-2 focus:ring-course/25';
 
-export function Pill({ children, tone = 'stone' }: { children: ReactNode; tone?: 'stone' | 'green' | 'amber' | 'red' }) {
-  const t = {
-    stone: 'bg-stone-100 text-stone-700',
-    green: 'bg-fairway-100 text-fairway-900',
-    amber: 'bg-amber-100 text-amber-900',
-    red: 'bg-red-100 text-red-800',
-  }[tone];
-  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${t}`}>{children}</span>;
+/** A small printed stamp: tags such as "Home · 20 min", or "Unofficial". */
+export function Pill({ children, tone = 'ink', tilt = false }: { children: ReactNode; tone?: 'ink' | 'course' | 'mark'; tilt?: boolean }) {
+  const t = { ink: 'border-ink/70 text-ink', course: 'border-course text-course', mark: 'border-mark text-mark' }[tone];
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-[3px] border-[1.5px] px-1.5 py-px font-display text-[0.8rem] font-bold uppercase leading-snug tracking-[0.08em] ${t} ${
+        tilt ? '-rotate-3' : ''
+      }`}
+    >
+      {children}
+    </span>
+  );
 }
 
-export function Page({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+export function Page({
+  title,
+  children,
+  action,
+  hand = false,
+}: {
+  title: ReactNode;
+  children: ReactNode;
+  action?: ReactNode;
+  /** Write the title by hand, in pencil (the greeting on Today). */
+  hand?: boolean;
+}) {
   return (
-    <div className="mx-auto max-w-xl space-y-4 px-4 pb-28 pt-4">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold text-fairway-900">{title}</h1>
+    <div className="mx-auto max-w-xl px-4 pb-32 pt-2">
+      <RunningHead />
+      <header className="mt-3 flex items-end justify-between gap-2 border-b-2 border-ink pb-1.5">
+        <h1
+          className={
+            hand
+              ? 'font-hand text-5xl leading-none text-ink'
+              : 'font-display text-[2.5rem] font-bold uppercase leading-[0.95] tracking-tight text-ink'
+          }
+        >
+          {title}
+        </h1>
         {action}
-      </div>
-      {children}
+      </header>
+      <div className="mt-5 space-y-7">{children}</div>
     </div>
   );
 }

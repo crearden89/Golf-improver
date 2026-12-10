@@ -49,7 +49,7 @@ export default function Drills() {
               </div>
               <p className="mt-1 text-sm text-stone-600">{d.why}</p>
               <div className="mt-2 flex flex-wrap gap-1">
-                <Pill tone="green">{FOCUS_LABEL[d.focus]}</Pill>
+                <Pill tone="course">{FOCUS_LABEL[d.focus]}</Pill>
                 {d.locations.map((l) => (
                   <Pill key={l}>{LOCATION_LABEL[l]}</Pill>
                 ))}

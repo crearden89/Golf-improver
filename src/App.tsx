@@ -13,22 +13,30 @@ import SwingClipView from './screens/SwingClipView';
 import SwingCompare from './screens/SwingCompare';
 import Progress from './screens/Progress';
 import Settings from './screens/Settings';
+import { IconBook, IconClub, IconFlag, IconLadder, IconScorecard } from './components/icons';
 
 const NAV = [
-  { to: '/', label: 'Today', icon: '◎' },
-  { to: '/round', label: 'Round', icon: '⛳' },
-  { to: '/drills', label: 'Practice', icon: '◷' },
-  { to: '/swing', label: 'Swing', icon: '▶' },
-  { to: '/progress', label: 'Progress', icon: '↗' },
+  { to: '/', label: 'Today', Icon: IconBook },
+  { to: '/round', label: 'Round', Icon: IconScorecard },
+  { to: '/drills', label: 'Practice', Icon: IconFlag },
+  { to: '/swing', label: 'Swing', Icon: IconClub },
+  { to: '/progress', label: 'Progress', Icon: IconLadder },
 ];
 
 export default function App() {
   const profile = useLiveQuery(() => db.profile.get('me').then((p) => p ?? null));
-  if (profile === undefined) return <div className="p-8 text-center text-stone-500">Loading…</div>;
-  if (profile === null) return <Onboarding />;
+  if (profile === undefined) return <div className="p-8 text-center text-pencil">Loading…</div>;
+  if (profile === null)
+    return (
+      <div className="min-h-full safe-top">
+        <div className="status-strip" aria-hidden />
+        <Onboarding />
+      </div>
+    );
 
   return (
     <div className="min-h-full safe-top">
+      <div className="status-strip" aria-hidden />
       <Routes>
         <Route path="/" element={<Today />} />
         <Route path="/round" element={<RoundLog />} />
@@ -44,19 +52,22 @@ export default function App() {
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Today />} />
       </Routes>
-      <nav aria-label="Main" className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur">
-        <ul className="mx-auto grid max-w-xl grid-cols-5">
-          {NAV.map((n) => (
-            <li key={n.to}>
+      {/* Notebook tabs along the bottom edge of the page; the open tab joins the page. */}
+      <nav aria-label="Main" className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t-[1.5px] border-ink bg-paper-deep">
+        <ul className="mx-auto grid max-w-xl grid-cols-5 gap-1 px-1.5 pb-1.5">
+          {NAV.map(({ to, label, Icon }) => (
+            <li key={to}>
               <NavLink
-                to={n.to}
-                end={n.to === '/'}
+                to={to}
+                end={to === '/'}
                 className={({ isActive }) =>
-                  `flex min-h-14 flex-col items-center justify-center text-xs font-semibold ${isActive ? 'text-fairway-800' : 'text-stone-500'}`
+                  `caps flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-b-[6px] border-x-[1.5px] border-b-[1.5px] text-[0.8rem] ${
+                    isActive ? '-mt-[1.5px] border-ink bg-paper pt-[1.5px] text-ink' : 'border-ink/25 text-pencil active:bg-paper/60'
+                  }`
                 }
               >
-                <span aria-hidden className="text-lg leading-none">{n.icon}</span>
-                {n.label}
+                <Icon className="text-[1.5rem]" />
+                {label}
               </NavLink>
             </li>
           ))}

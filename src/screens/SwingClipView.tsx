@@ -188,7 +188,7 @@ function ReviewCard({ review }: { review: SwingReview }) {
     <Card>
       <div className="flex items-center justify-between">
         <p className="text-sm text-stone-500">{fmtDate(review.createdAt)}</p>
-        <Pill tone={r.confidence === 'high' ? 'green' : r.confidence === 'medium' ? 'stone' : 'amber'}>{r.confidence} confidence</Pill>
+        <Pill tone={r.confidence === 'high' ? 'course' : r.confidence === 'medium' ? 'ink' : 'mark'}>{r.confidence} confidence</Pill>
       </div>
       <p className="mt-1 text-sm font-semibold uppercase tracking-wide text-fairway-700">Main fault</p>
       <p className="text-lg font-bold">{r.primaryFault}</p>

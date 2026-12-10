@@ -106,7 +106,7 @@ export default function Today() {
       <Card>
         <div className="flex items-center justify-between">
           <H2>This week</H2>
-          {plan?.busy && <Pill tone="amber">Busy week</Pill>}
+          {plan?.busy && <Pill tone="mark">Busy week</Pill>}
         </div>
         <p className="mb-2 text-sm text-stone-600">
           Week of {fmtDate(ws)} · {plan ? plannedMinutes(plan) : 0} of {capacityMinutes(plan?.busy ? [] : profile.slots) || 30} min
