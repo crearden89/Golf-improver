@@ -15,14 +15,15 @@ const CIRCLE_IN = 'M14.1 6.3c4.3-.1 7.6 3.3 7.5 7.6 0 4.3-3.4 7.6-7.7 7.6-4.2 0-
 const SQUARE = 'M3.9 4.2c6.7-.4 13.3-.3 20 0 .3 6.6.3 13.2-.1 19.7-6.6.3-13.2.3-19.8 0-.3-6.6-.3-13.1-.1-19.7z';
 const SQUARE_IN = 'M7 7.2c4.6-.2 9.3-.2 14 0 .2 4.6.2 9.1-.1 13.7-4.6.2-9.2.2-13.8 0-.2-4.6-.2-9.1-.1-13.7z';
 
-function Mark({ mark }: { mark: ScoreMark }) {
+/** A pencil mark centred over a number (the parent needs `relative`). */
+export function Mark({ mark, size = 'h-[1.9rem] w-[1.9rem]' }: { mark: ScoreMark; size?: string }) {
   if (mark === 'none') return null;
   const circle = mark === 'circle' || mark === 'double-circle';
   return (
     <svg
       viewBox="0 0 28 28"
       aria-hidden
-      className={`pointer-events-none absolute left-1/2 top-1/2 h-[1.9rem] w-[1.9rem] -translate-x-1/2 -translate-y-1/2 ${circle ? 'text-mark' : 'text-ink/75'}`}
+      className={`pointer-events-none absolute left-1/2 top-1/2 ${size} -translate-x-1/2 -translate-y-1/2 ${circle ? 'text-mark' : 'text-ink/75'}`}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.5}

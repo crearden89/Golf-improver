@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { describeFlight, renderText, sides } from './handedness';
 import { roundStats } from './stats';
 import { gateStatus, nextStage, stageForTypicalScore } from './stages';
-import { chooseFocus, rankLeaks } from './focus';
+import { chooseFocus, leakLine, rankLeaks } from './focus';
 import { buildWeekPlan, capacityMinutes, commitmentKept, isoWeek, plannedMinutes, weekStartOf, BUSY_SLOTS } from './planner';
 import { DRILLS, getDrill } from './drills';
 import { evenFrameTimes, fitWithin } from '../ai/frameTimes';
@@ -192,6 +192,13 @@ describe('planner', () => {
     expect(weekStartOf(new Date(2026, 11, 9))).toBe('2026-12-07'); // Wed 9 Dec 2026
     expect(weekStartOf(new Date(2026, 11, 13))).toBe('2026-12-07'); // Sun
     expect(weekStartOf(new Date(2026, 11, 14))).toBe('2026-12-14'); // Mon
+  });
+});
+
+describe('coaching line', () => {
+  it('says what the leak costs and what getting it to target does', () => {
+    expect(leakLine(4.24, 2, 100)).toBe('Costing you about 4.2 shots a round. Get it to 2 and 100 falls.');
+    expect(leakLine(3, 1.5, 90)).toBe('Costing you about 3 shots a round. Get it to 1.5 and 90 falls.');
   });
 });
 

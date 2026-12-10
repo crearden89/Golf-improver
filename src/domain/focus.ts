@@ -20,6 +20,12 @@ export const FOCUS_WHY: Record<FocusArea, string> = {
   strategy: 'Strokes beyond double bogey',
 };
 
+/** The coaching line for the #1 leak: "Costing you about 4.2 shots a round. Get it to 2 and 100 falls." */
+export function leakLine(actual: number, target: number, stageTarget: number): string {
+  const n = (x: number) => String(Math.round(x * 10) / 10);
+  return `Costing you about ${n(actual)} shots a round. Get it to ${n(target)} and ${stageTarget} falls.`;
+}
+
 /** Estimated shots leaked per 18 holes in each area for one round. */
 export function leaksForRound(s: RoundStats, stage: StageId): Record<FocusArea, number> {
   const k = (v: number) => per18(v, s.holesPlayed);
