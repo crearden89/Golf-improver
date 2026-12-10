@@ -1,26 +1,61 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSetting, setSetting } from '../db/db';
+import { useHandicap } from '../db/useHandicap';
 import { rebuildPlan } from '../db/actions';
 import { downloadBlob, downloadText, exportBackup, importBackup } from '../db/backup';
 import { weekStartOf } from '../domain/planner';
 import { STAGES } from '../domain/stages';
 import { FOCUS_LABEL } from '../domain/focus';
 import type { FocusArea, Handedness, Profile, Slot, StageId } from '../domain/types';
-import { Button, Card, Field, H2, Page, Segmented, inputClass } from '../components/ui';
+import { Button, Card, Field, H2, Page, Pill, Segmented, inputClass } from '../components/ui';
 import { SlotEditor } from '../components/SlotEditor';
+import { IconChevronRight, IconTick } from '../components/icons';
 import { isoDate } from '../domain/planner';
+import { plural } from '../format';
 
 export default function Settings() {
   const profile = useLiveQuery(() => db.profile.get('me'));
   if (!profile) return null;
   return (
     <Page title="Settings">
+      <BookCard />
       <WeekCard profile={profile} />
       <AboutCard profile={profile} />
       <ApiKeyCard />
       <BackupCard />
     </Page>
+  );
+}
+
+/** Like the contents page of the book: the records kept alongside the plan. */
+function BookCard() {
+  const hcp = useHandicap();
+  const courseCount = useLiveQuery(() => db.courses.count(), []);
+  const index = hcp?.record.index ?? null;
+  return (
+    <Card>
+      <H2>Your book</H2>
+      <ul className="divide-y divide-ink/15">
+        <ContentsLine to="/handicap" label="Handicap" note={<Pill tone="mark">Unofficial</Pill>} value={index !== null ? index.toFixed(1) : 'Not yet'} />
+        <ContentsLine to="/courses" label="Courses" value={courseCount === undefined ? '' : plural(courseCount, 'course')} />
+      </ul>
+    </Card>
+  );
+}
+
+function ContentsLine({ to, label, value, note }: { to: string; label: string; value: string; note?: ReactNode }) {
+  return (
+    <li>
+      <Link to={to} className="flex min-h-12 items-center gap-2 py-1.5 active:bg-paper-deep">
+        <span className="font-display text-lg font-semibold uppercase tracking-wide">{label}</span>
+        {note}
+        <span aria-hidden className="leader" />
+        <span className="shrink-0 font-display text-lg font-semibold tabular-nums">{value}</span>
+        <IconChevronRight className="shrink-0 text-xl text-pencil" />
+      </Link>
+    </li>
   );
 }
 
@@ -40,7 +75,13 @@ function WeekCard({ profile }: { profile: Profile }) {
           setSaved(true);
         }}
       >
-        {saved ? 'Saved. This week’s plan is updated ✓' : 'Save and update this week’s plan'}
+        {saved ? (
+          <>
+            <IconTick className="text-xl" /> Saved. This week’s plan is updated
+          </>
+        ) : (
+          'Save and update this week’s plan'
+        )}
       </Button>
     </Card>
   );
@@ -55,7 +96,15 @@ function AboutCard({ profile }: { profile: Profile }) {
     <Card>
       <H2>About you</H2>
       <Field label="First name">
-        <input className={inputClass} defaultValue={profile.name} onBlur={(e) => db.profile.update('me', { name: e.target.value.trim() })} />
+        <input
+          className={inputClass}
+          defaultValue={profile.name}
+          autoComplete="given-name"
+          autoCapitalize="words"
+          autoCorrect="off"
+          spellCheck={false}
+          onBlur={(e) => db.profile.update('me', { name: e.target.value.trim() })}
+        />
       </Field>
       <Segmented<Handedness>
         label="Swing"
@@ -99,20 +148,22 @@ function ApiKeyCard() {
   return (
     <Card>
       <H2>AI swing coach</H2>
-      <p className="text-sm text-stone-700">
+      <p>
         Swing reviews use Claude. You need your own Anthropic API key: sign in at console.anthropic.com, add some credit (US$5 lasts a long
         time, at about 5–10 US cents per review), and create a key.
       </p>
-      <ul className="mt-2 list-disc pl-5 text-sm text-stone-700">
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm marker:text-pencil">
         <li>
-          Set a <strong>monthly spend limit</strong> in the Console (Settings → Limits). US$5 is plenty.
+          Set a <strong>monthly spend limit</strong> in the Console: open Settings, then Limits. US$5 is plenty.
         </li>
         <li>The key is stored only on this phone. It isn’t included in backups. Anyone using your unlocked phone could see it.</li>
         <li>Only still frames from your swing are sent, not the whole video.</li>
       </ul>
       {has ? (
         <div className="mt-3 flex items-center justify-between gap-2">
-          <span className="font-semibold text-fairway-800">Key saved ✓</span>
+          <span className="flex items-center gap-1.5 font-display text-lg font-semibold uppercase tracking-wide text-course">
+            <IconTick className="text-2xl" /> Key saved
+          </span>
           <Button
             variant="danger"
             onClick={async () => {
@@ -146,14 +197,18 @@ function ApiKeyCard() {
               await setSetting('anthropicApiKey', key.trim());
               setKey('');
               setHas(true);
-              setMsg('Key saved.');
+              setMsg('Swing reviews are switched on.');
             }}
           >
             Save key
           </Button>
         </div>
       )}
-      {msg && <p className="mt-2 text-sm text-stone-600">{msg}</p>}
+      {msg && (
+        <p role="status" className="mt-2 text-sm text-pencil">
+          {msg}
+        </p>
+      )}
     </Card>
   );
 }
@@ -166,16 +221,22 @@ function BackupCard() {
   return (
     <Card>
       <H2>Backup</H2>
-      <p className="text-sm text-stone-700">
+      <p>
         Everything lives on this phone. Export a backup now and then (save it to iCloud Drive or Google Drive). If you clear your browser
         data or change phones, you can restore it.
       </p>
-      <p className="mt-1 text-sm text-stone-500">
-        Storage protection: {persisted ? 'on ✓' : 'not granted yet. Adding the app to your home screen helps.'}
+      <p className="mt-1 flex items-center gap-1.5 text-sm text-pencil">
+        {persisted ? (
+          <>
+            Storage protection: on <IconTick className="text-lg text-course" />
+          </>
+        ) : (
+          'Storage protection: not granted yet. Adding the app to your home screen helps.'
+        )}
       </p>
       <div className="mt-3 grid gap-2">
         <Button onClick={async () => downloadText(`golf-improver-backup-${isoDate(new Date())}.json`, await exportBackup())}>
-          Export backup (rounds, practice, plans, reviews)
+          Export backup (everything but videos)
         </Button>
         <Button
           variant="secondary"
@@ -201,10 +262,10 @@ function BackupCard() {
           onChange={async (e) => {
             const f = e.target.files?.[0];
             if (!f) return;
-            if (!confirm('Restoring replaces your rounds, practice and plans with the backup. Continue?')) return;
+            if (!confirm('Restoring replaces your rounds, scores, courses, practice and plans with the ones in the backup. Swing videos and your API key stay. Continue?')) return;
             try {
               await importBackup(await f.text());
-              setMsg('Backup restored ✓');
+              setMsg('Backup restored.');
             } catch (err) {
               setMsg(`Couldn’t restore: ${(err as Error).message}`);
             }
@@ -212,7 +273,11 @@ function BackupCard() {
           }}
         />
       </div>
-      {msg && <p className="mt-2 text-sm text-stone-700">{msg}</p>}
+      {msg && (
+        <p role="status" className="mt-2 text-sm">
+          {msg}
+        </p>
+      )}
       <Button
         variant="danger"
         className="mt-4 w-full"

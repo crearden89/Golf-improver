@@ -127,7 +127,7 @@ ok('practice session logged');
 await page.getByRole('link', { name: 'Settings' }).click();
 await page.getByLabel('API key').fill('sk-ant-test-key');
 await page.getByRole('button', { name: 'Save key' }).click();
-await page.getByText('Key saved ✓').waitFor();
+await page.getByText('Key saved', { exact: true }).waitFor();
 ok('API key saved');
 
 // --- Swing upload + review (faked)
