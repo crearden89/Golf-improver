@@ -135,6 +135,29 @@ const leak = await page.locator('section', { hasText: 'Your #1 shot leak' }).tex
 if (!leak.includes('Putting')) fail(`expected Putting leak, got: ${leak}`);
 else ok('#1 leak is Putting after logging 6 three-putts');
 
+// --- A past score typed in can be changed, then deleted
+await page.getByRole('link', { name: 'Settings' }).click();
+await page.getByRole('link', { name: /^Handicap/ }).click();
+await page.getByRole('link', { name: 'Add a past score' }).click();
+await page.getByLabel(/^Score/).fill('101');
+await page.getByRole('button', { name: 'Save score' }).click();
+await page.getByText('Scores you typed in (1)', { exact: false }).click();
+await page.getByRole('link', { name: /Test Links · 18 holes\s*101/ }).click();
+await page.getByRole('heading', { name: 'Edit score' }).waitFor();
+const typedScore = await page.getByLabel(/^Score/).inputValue();
+if (typedScore !== '101') fail(`edit form opened with ${typedScore}, not 101`);
+await page.getByLabel(/^Score/).fill('99');
+await page.getByRole('button', { name: 'Save changes' }).click();
+await page.getByText('Scores you typed in (1)', { exact: false }).click();
+await page.getByRole('link', { name: /Test Links · 18 holes\s*99/ }).click();
+page.once('dialog', (d) => d.accept());
+await page.getByRole('button', { name: 'Delete this score' }).click();
+await page.getByRole('link', { name: 'Add a past score' }).waitFor();
+if (await page.getByText('Scores you typed in', { exact: false }).count()) fail('deleted past score still listed');
+else ok('past score typed in, changed from 101 to 99, then deleted');
+await nav('Today').click();
+await page.getByText('Your #1 shot leak').waitFor();
+
 // --- Practice session
 await page.getByRole('link', { name: 'Start session' }).click();
 await page.getByRole('button', { name: 'Your score: one more', exact: true }).click();

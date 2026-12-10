@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { todayIso } from '../db/actions';
 import { useHandicap } from '../db/useHandicap';
 import { dailyHandicap, scoreToLower, type HandicapRecord, type HcpFactor, type RecordEntry, type ScoreInput } from '../domain/handicap';
 import { isRated, ratingFor, type MissingRatings, type RatedCourse } from '../domain/handicapData';
+import type { Course, PastScore } from '../domain/types';
 import { howIndexIsMade } from '../domain/handicapText';
 import { Button, Card, Field, H2, Label, Leader, LinkButton, Page, Pill, Segmented, inputClass } from '../components/ui';
 import { HcpChart } from '../components/HcpChart';
@@ -44,7 +45,7 @@ export default function Handicap() {
           <HcpChart points={record.points} />
         </Card>
       )}
-      <Scores record={record} />
+      <Scores record={record} typed={hcp.scores} />
       {missing.length > 0 && <Missing missing={missing} />}
       <div className="grid grid-cols-2 gap-2">
         <LinkButton to="/handicap/add" variant="secondary">
@@ -190,18 +191,22 @@ function entryNotes(e: RecordEntry, record: HandicapRecord): string[] {
   return notes;
 }
 
-function Scores({ record }: { record: HandicapRecord }) {
+const NINE_NAME = { front: 'front 9', back: 'back 9' } as const;
+
+function Scores({ record, typed }: { record: HandicapRecord; typed: PastScore[] }) {
   const shown = record.entries.slice(-20).reverse();
-  if (shown.length === 0) return null;
+  if (shown.length === 0 && typed.length === 0) return null;
   const counting = new Set(record.counting);
   return (
     <Card>
-      <H2>{record.entries.length >= 20 ? 'Your last 20 scores' : `Your ${plural(shown.length, 'score')}`}</H2>
+      <H2>{shown.length === 0 ? 'Your scores' : record.entries.length >= 20 ? 'Your last 20 scores' : `Your ${plural(shown.length, 'score')}`}</H2>
+      {shown.length === 0 && <p className="text-pencil">None count yet. The ones you typed in are below.</p>}
       {record.index !== null && (
         <Label>
           Circled: the {plural(record.used, 'score')} that {record.used === 1 ? 'counts' : 'count'}
         </Label>
       )}
+      {shown.length > 0 && (
       <table className="mt-1 w-full table-fixed">
         <thead>
           <tr className="caps text-left text-[0.75rem] text-pencil">
@@ -222,7 +227,9 @@ function Scores({ record }: { record: HandicapRecord }) {
         <tbody className="divide-y divide-ink/15">
           {shown.map((e) => {
             const eff = Math.round((e.differential + e.esr) * 10) / 10;
-            const roundId = e.sourceIds.length === 1 && e.sourceIds[0].startsWith('r') ? e.sourceIds[0].slice(1) : null;
+            const only = e.sourceIds.length === 1 ? e.sourceIds[0] : null;
+            // A logged round opens its summary; a typed-in score opens the form to change it.
+            const to = only?.startsWith('r') ? `/round/${only.slice(1)}` : only?.startsWith('s') ? `/handicap/add?id=${only.slice(1)}` : null;
             const notes = entryNotes(e, record);
             const counts = counting.has(e.id);
             return (
@@ -230,8 +237,8 @@ function Scores({ record }: { record: HandicapRecord }) {
                 <td className="py-2 font-display text-base tabular-nums">{fmtShort(e.date)}</td>
                 <td className="py-2 pr-2">
                   <span className="block truncate">
-                    {roundId ? (
-                      <Link to={`/round/${roundId}`} className="underline decoration-ink/30 underline-offset-2">
+                    {to ? (
+                      <Link to={to} className="underline decoration-ink/30 underline-offset-2">
                         {e.label}
                       </Link>
                     ) : (
@@ -257,7 +264,30 @@ function Scores({ record }: { record: HandicapRecord }) {
           })}
         </tbody>
       </table>
+      )}
       {record.entries.length > 20 && <p className="mt-1 text-sm text-pencil">{plural(record.entries.length - 20, 'older score')} no longer count.</p>}
+      {typed.length > 0 && (
+        <details className="mt-2">
+          <summary className="caps min-h-11 cursor-pointer text-[0.85rem] text-pencil">Scores you typed in ({typed.length}): change or delete</summary>
+          <ul className="divide-y divide-ink/15">
+            {[...typed]
+              .sort((a, b) => b.date.localeCompare(a.date))
+              .map((s) => (
+                <li key={s.id}>
+                  <Link to={`/handicap/add?id=${s.id}`} className="flex min-h-12 items-center gap-3 py-1.5 active:bg-paper-deep">
+                    <span className="w-[5.6rem] shrink-0 font-display text-base tabular-nums">{fmtShort(s.date)}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {s.courseName}
+                      <span className="text-pencil"> · {s.holes === 18 ? '18 holes' : NINE_NAME[s.nine ?? 'front']}</span>
+                    </span>
+                    <span className="shrink-0 font-display text-lg font-semibold tabular-nums">{s.score}</span>
+                    <IconChevronRight className="shrink-0 text-xl text-pencil" />
+                  </Link>
+                </li>
+              ))}
+          </ul>
+        </details>
+      )}
     </Card>
   );
 }
@@ -321,41 +351,88 @@ function HowItWorks() {
   );
 }
 
-/** Add a score from an old card, so the handicap starts from your history. */
+/**
+ * Add a score from an old card, so the handicap starts from your history.
+ * With `?id=N` it opens a score typed in before, to change or delete it.
+ */
 export function PastScoreForm() {
-  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const raw = params.get('id');
+  const id = raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
   const courses = useLiveQuery(() => db.courses.orderBy('name').toArray(), []);
+  // undefined while loading, null when there is no score to open.
+  const existing = useLiveQuery<PastScore | null>(() => (id === null ? Promise.resolve(null) : db.scores.get(id).then((s) => s ?? null)), [id]);
+  if (!courses || existing === undefined) return null;
+  if (raw !== null && !existing) {
+    return (
+      <Page title="Edit score">
+        <p>That score isn’t on this phone any more.</p>
+        <LinkButton to="/handicap" variant="secondary">
+          Back to your handicap
+        </LinkButton>
+      </Page>
+    );
+  }
+  return <ScoreForm key={existing?.id ?? 'new'} courses={courses} existing={existing} />;
+}
+
+function ScoreForm({ courses, existing }: { courses: Course[]; existing: PastScore | null }) {
+  const navigate = useNavigate();
   const [today] = useState(todayIso);
-  const [date, setDate] = useState(today);
-  const [courseId, setCourseId] = useState<number | undefined>(undefined);
-  const [holes, setHoles] = useState<Holes>('18');
-  const [score, setScore] = useState('');
+  const [date, setDate] = useState(existing?.date ?? today);
+  const [courseId, setCourseId] = useState<number | undefined>(existing?.courseId);
+  const [holes, setHoles] = useState<Holes>(!existing || existing.holes === 18 ? '18' : (existing.nine ?? 'front'));
+  const [score, setScore] = useState(existing ? String(existing.score) : '');
   const [saving, setSaving] = useState(false);
-  if (!courses) return null;
+  const [failed, setFailed] = useState(false);
 
   const course = courses.find((c) => c.id === courseId) ?? courses[0];
+  // A restored backup could hold a score whose course has gone: say so rather than move it quietly.
+  const courseGone = !!existing && !courses.some((c) => c.id === existing.courseId);
   const nine = holes !== '18';
   const n = Number(score);
   const inRange = Number.isInteger(n) && n >= (nine ? 25 : 50) && n <= (nine ? 100 : 200);
   const valid = !!course && inRange && date !== '' && date <= today;
 
-  const save = async () => {
-    if (!course || !valid) return;
+  const write = async (change: () => Promise<unknown>) => {
     setSaving(true);
-    await db.scores.add({
+    setFailed(false);
+    try {
+      await change();
+      navigate('/handicap', { replace: true });
+    } catch {
+      setSaving(false);
+      setFailed(true);
+    }
+  };
+
+  const save = () => {
+    if (!course || !valid) return;
+    const row: PastScore = {
       date,
       courseId: course.id,
       courseName: course.name,
       holes: nine ? 9 : 18,
       ...(nine ? { nine: holes as 'front' | 'back' } : {}),
       score: n,
-    });
-    navigate('/handicap');
+    };
+    // put replaces the whole row, so a 9 changed to 18 loses its "nine".
+    void write(() => (existing?.id ? db.scores.put({ ...row, id: existing.id }) : db.scores.add(row)));
+  };
+
+  const remove = () => {
+    const scoreId = existing?.id;
+    if (scoreId === undefined || !window.confirm('Delete this score? Your handicap is worked out again without it.')) return;
+    void write(() => db.scores.delete(scoreId));
   };
 
   return (
-    <Page title="Past score">
-      <p>Add scores from old cards so your handicap starts from your history, not from scratch.</p>
+    <Page title={existing ? 'Edit score' : 'Past score'}>
+      <p>
+        {existing
+          ? 'Fix the date, course or score. Your handicap is worked out again when you save.'
+          : 'Add scores from old cards so your handicap starts from your history, not from scratch.'}
+      </p>
       <Card tone="box">
         <Field label="Date">
           <input type="date" max={today} className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
@@ -372,6 +449,9 @@ export function PastScoreForm() {
           </Field>
         ) : (
           <p className="py-2">Set up the course first, with its pars and ratings.</p>
+        )}
+        {courseGone && course && (
+          <p className="text-sm text-mark">This score was at {existing.courseName}, which isn’t on this phone any more. Pick the course to keep it under.</p>
         )}
         <Link to="/courses/new" className="caps inline-flex min-h-11 items-center text-[0.85rem] text-course underline underline-offset-4">
           Set up another course
@@ -396,14 +476,24 @@ export function PastScoreForm() {
           <p className="mt-1 text-sm text-mark">{course.name} has no ratings yet, so this score counts once you add them.</p>
         )}
       </Card>
+      {failed && (
+        <p role="alert" className="text-mark">
+          Couldn’t save that on this phone. Try again.
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <Button variant="secondary" onClick={() => navigate(-1)}>
           Cancel
         </Button>
         <Button disabled={!valid || saving} onClick={save}>
-          {saving ? 'Saving…' : 'Save score'}
+          {saving ? 'Saving…' : existing ? 'Save changes' : 'Save score'}
         </Button>
       </div>
+      {existing && (
+        <Button variant="danger" disabled={saving} onClick={remove}>
+          Delete this score
+        </Button>
+      )}
     </Page>
   );
 }
