@@ -176,7 +176,7 @@ export default function Progress() {
                   <tr key={r.id}>
                     <td className="py-2 font-display text-base tabular-nums">{fmtShort(r.date)}</td>
                     <td className="py-2 pr-2">
-                      <Link to={`/round/${r.id}`} className="block truncate underline decoration-ink/30 underline-offset-2">
+                      <Link to={`/round/${r.id}`} className="-my-2.5 block truncate py-2.5 underline decoration-ink/30 underline-offset-2">
                         {r.courseName}
                       </Link>
                     </td>

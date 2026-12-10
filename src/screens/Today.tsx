@@ -52,7 +52,7 @@ export default function Today() {
         <Card tone="cover">
           <div className="flex items-baseline justify-between">
             <p className="caps text-[0.8rem] text-gold">Stage {stage.id} of 4</p>
-            <Link to="/progress" className="caps -my-3 py-3 text-[0.8rem] text-gold underline underline-offset-4">
+            <Link to="/progress" className="caps -my-3.5 py-3.5 text-[0.8rem] text-gold underline underline-offset-4">
               Progress
             </Link>
           </div>

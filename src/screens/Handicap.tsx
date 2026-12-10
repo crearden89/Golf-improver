@@ -157,7 +157,7 @@ function DailyHandicap({ hcp }: { hcp: NonNullable<ReturnType<typeof useHandicap
           <p className="mt-1 text-sm text-pencil">
             {course.tees ? `${course.tees} tees: ` : ''}Scratch Rating {scratch.toFixed(1)}, Slope {slope}
             {n === 9 && ', worked out as half the 18-hole Scratch Rating'}.{' '}
-            <Link to={`/courses/${course.id}`} className="text-course underline underline-offset-2">
+            <Link to={`/courses/${course.id}`} className="py-3.5 text-course underline underline-offset-2">
               Change
             </Link>
           </p>
@@ -238,7 +238,7 @@ function Scores({ record, typed }: { record: HandicapRecord; typed: PastScore[] 
                 <td className="py-2 pr-2">
                   <span className="block truncate">
                     {to ? (
-                      <Link to={to} className="underline decoration-ink/30 underline-offset-2">
+                      <Link to={to} className="-my-2.5 inline-block py-2.5 underline decoration-ink/30 underline-offset-2">
                         {e.label}
                       </Link>
                     ) : (

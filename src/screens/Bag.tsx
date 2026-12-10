@@ -106,6 +106,9 @@ function BagEditor({ initial }: { initial: BagClub[] }) {
                       value={r.carry}
                       placeholder="–"
                       autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="off"
+                      spellCheck={false}
                       onChange={(e) => edit(r.id, { carry: e.target.value })}
                       onBlur={() => void save(rows)}
                     />

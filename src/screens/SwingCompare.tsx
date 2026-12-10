@@ -25,26 +25,33 @@ export default function SwingCompare() {
     if (b && !p.get('b')) p.set('b', String(b.id));
     setParams(p, { replace: true });
   };
+  const sides = [
+    { k: 'a' as const, c: a },
+    { k: 'b' as const, c: b },
+  ];
   const label = (c: SwingClip) => `${c.club} · ${fmtShort(c.createdAt).slice(0, 5)} · ${ANGLE_LABEL[c.angle]}`;
 
   return (
     <Page title="Compare swings">
       <Card tone="box" className="p-2!">
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { k: 'a' as const, c: a, r: ra },
-            { k: 'b' as const, c: b, r: rb },
-          ].map(({ k, c, r }) => (
-            <div key={k} className="space-y-1">
-              <select aria-label={k === 'a' ? 'Left video' : 'Right video'} className={`${inputClass} min-h-11 py-2 text-sm`} value={c?.id} onChange={(e) => set(k, e.target.value)}>
+        {/* One picker per row: side by side, "club · date · angle" doesn't fit at the 16 px iOS needs. */}
+        <div className="space-y-1.5">
+          {sides.map(({ k, c }) => (
+            <label key={k} className="flex items-center gap-2">
+              <span className="caps w-12 shrink-0 text-[0.8rem] text-pencil">{k === 'a' ? 'Left' : 'Right'}</span>
+              <select aria-label={k === 'a' ? 'Left video' : 'Right video'} className={`${inputClass} min-h-11 py-2`} value={c?.id} onChange={(e) => set(k, e.target.value)}>
                 {clips.map((x) => (
                   <option key={x.id} value={x.id}>
                     {label(x)}
                   </option>
                 ))}
               </select>
-              {c && <ClipVideo clip={c} videoRef={r} />}
-            </div>
+            </label>
+          ))}
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {sides.map(({ k, c }) => (
+            <div key={k}>{c && <ClipVideo clip={c} videoRef={k === 'a' ? ra : rb} />}</div>
           ))}
         </div>
         <div className="mt-2">

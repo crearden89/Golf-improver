@@ -32,7 +32,7 @@ export function BagPanel({ id, onClose }: { id: string; onClose: () => void }) {
       {known.length === 0 ? (
         <p>
           No carries saved yet.{' '}
-          <Link to="/bag" className="font-semibold text-course underline underline-offset-2">
+          <Link to="/bag" className="py-3.5 font-semibold text-course underline underline-offset-2">
             Add them in Your bag
           </Link>{' '}
           and this picks the club for you.
@@ -45,6 +45,9 @@ export function BagPanel({ id, onClose }: { id: string; onClose: () => void }) {
               inputMode="numeric"
               pattern="[0-9]*"
               autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               autoFocus
               value={metres}
               onChange={(e) => setMetres(e.target.value)}
