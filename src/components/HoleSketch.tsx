@@ -41,7 +41,7 @@ export function HoleSketch({ par, hole, className = '' }: { par: number; hole: n
     <svg viewBox="0 0 120 200" className={className} role="img" aria-label={`Sketch of a par ${par}`}>
       <defs>
         <pattern id={`${id}sand`} width="4" height="4" patternUnits="userSpaceOnUse">
-          <circle cx="1" cy="1" r="0.55" fill="var(--color-rule-strong)" />
+          <circle className="fill-rule-strong" cx="1" cy="1" r="0.55" />
         </pattern>
       </defs>
       <g fill="none" strokeLinecap="round" strokeLinejoin="round">
@@ -53,12 +53,12 @@ export function HoleSketch({ par, hole, className = '' }: { par: number; hole: n
           [104, 70, 9],
           [p3 ? 100 : 22, p3 ? 150 : 46, 7],
         ].map(([x, y, r]) => (
-          <path key={`${x}-${y}`} d={trees(x, y, r)} fill="var(--color-course-light)" stroke="var(--color-course)" strokeWidth={1.1} />
+          <path className="fill-course-light stroke-course" key={`${x}-${y}`} d={trees(x, y, r)} strokeWidth={1.1} />
         ))}
 
         {/* Water to carry on odd par 3s */}
         {p3 && hole % 2 === 1 && (
-          <g stroke="var(--color-pencil)" strokeWidth={1.1}>
+          <g className="stroke-pencil" strokeWidth={1.1}>
             <path d="M28 112c4-3 8-3 12 0s8 3 12 0 8-3 12 0 8 3 12 0 8-3 12 0" />
             <path d="M34 120c4-3 8-3 12 0s8 3 12 0 8-3 12 0 8 3 12 0" />
             <path d="M30 128c4-3 8-3 12 0s8 3 12 0 8-3 12 0 8 3 12 0 8-3 12 0" />
@@ -68,49 +68,47 @@ export function HoleSketch({ par, hole, className = '' }: { par: number; hole: n
         {/* Fairway: a green wash with a pencil edge */}
         {!p3 && (
           <>
-            <path d={fairway} stroke="var(--color-course)" strokeWidth={30} />
-            <path d={fairway} stroke="var(--color-course-light)" strokeWidth={27.5} />
+            <path className="stroke-course" d={fairway} strokeWidth={30} />
+            <path className="stroke-course-light" d={fairway} strokeWidth={27.5} />
           </>
         )}
 
         {/* Bunkers */}
-        <ellipse
+        <ellipse className="stroke-rule-strong"
           cx={green.x - side * (green.rx + 4)}
           cy={green.y + 6}
           rx={7}
           ry={4.5}
           transform={`rotate(${side * -30} ${green.x - side * (green.rx + 4)} ${green.y + 6})`}
           fill={`url(#${id}sand)`}
-          stroke="var(--color-rule-strong)"
           strokeWidth={1.1}
         />
         {!p3 && (
-          <ellipse
+          <ellipse className="stroke-rule-strong"
             cx={60 + side * 22}
             cy={p5 ? 118 : 96}
             rx={6}
             ry={9}
             fill={`url(#${id}sand)`}
-            stroke="var(--color-rule-strong)"
             strokeWidth={1.1}
           />
         )}
-        {p3 && <ellipse cx={green.x + side * 6} cy={green.y + green.ry + 7} rx={9} ry={3.8} fill={`url(#${id}sand)`} stroke="var(--color-rule-strong)" strokeWidth={1.1} />}
+        {p3 && <ellipse className="stroke-rule-strong" cx={green.x + side * 6} cy={green.y + green.ry + 7} rx={9} ry={3.8} fill={`url(#${id}sand)`} strokeWidth={1.1} />}
 
         {/* Green */}
-        <ellipse cx={green.x} cy={green.y} rx={green.rx} ry={green.ry} fill="var(--color-course-light)" stroke="var(--color-course)" strokeWidth={1.6} />
-        <ellipse cx={green.x} cy={green.y} rx={green.rx - 4} ry={green.ry - 3.5} stroke="var(--color-course)" strokeWidth={0.6} strokeDasharray="1.5 2" />
+        <ellipse className="fill-course-light stroke-course" cx={green.x} cy={green.y} rx={green.rx} ry={green.ry} strokeWidth={1.6} />
+        <ellipse className="stroke-course" cx={green.x} cy={green.y} rx={green.rx - 4} ry={green.ry - 3.5} strokeWidth={0.6} strokeDasharray="1.5 2" />
 
         {/* Line of play */}
-        <path d={line} stroke="var(--color-ink)" strokeWidth={1} strokeDasharray="1.6 3" opacity={0.7} />
+        <path className="stroke-ink" d={line} strokeWidth={1} strokeDasharray="1.6 3" opacity={0.7} />
 
         {/* Tee */}
-        <rect x={tee.x - 9} y={tee.y - 4} width={18} height={8} rx={1.5} fill="var(--color-paper-light)" stroke="var(--color-ink)" strokeWidth={1.3} />
+        <rect className="fill-paper-light stroke-ink" x={tee.x - 9} y={tee.y - 4} width={18} height={8} rx={1.5} strokeWidth={1.3} />
 
         {/* Flag */}
-        <path d={`M${green.x} ${green.y + 1}V${green.y - 17}`} stroke="var(--color-ink)" strokeWidth={1.3} />
-        <path d={`M${green.x} ${green.y - 17}l9 3-9 3z`} fill="var(--color-mark)" stroke="var(--color-mark)" strokeWidth={1} />
-        <circle cx={green.x} cy={green.y + 1} r={1.4} fill="var(--color-ink)" />
+        <path className="stroke-ink" d={`M${green.x} ${green.y + 1}V${green.y - 17}`} strokeWidth={1.3} />
+        <path className="fill-mark stroke-mark" d={`M${green.x} ${green.y - 17}l9 3-9 3z`} strokeWidth={1} />
+        <circle className="fill-ink" cx={green.x} cy={green.y + 1} r={1.4} />
       </g>
     </svg>
   );

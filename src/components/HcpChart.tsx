@@ -79,36 +79,36 @@ export function HcpChart({ points }: { points: HcpPoint[] }) {
       >
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--color-rule)" strokeWidth={1} />
-            <text x={pad.l - 6} y={y(t) + 4} textAnchor="end" fontSize={12} fill="var(--color-pencil)" className="font-display tabular-nums">
+            <line className="stroke-rule" x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} strokeWidth={1} />
+            <text x={pad.l - 6} y={y(t) + 4} textAnchor="end" fontSize={12} className="font-display tabular-nums fill-pencil">
               {t}
             </text>
           </g>
         ))}
-        {sel !== null && <line x1={x(times[cur])} x2={x(times[cur])} y1={pad.t - 6} y2={H - pad.b} stroke="var(--color-ink)" strokeOpacity={0.45} strokeWidth={1} />}
-        <path d={line} fill="none" stroke="var(--color-course)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {sel !== null && <line className="stroke-ink" x1={x(times[cur])} x2={x(times[cur])} y1={pad.t - 6} y2={H - pad.b} strokeOpacity={0.45} strokeWidth={1} />}
+        <path className="stroke-course" d={line} fill="none" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 
         {/* The low point, labelled when it isn't the latest. */}
         {lowI !== last && (
           <>
-            <circle cx={x(times[lowI])} cy={y(vals[lowI])} r={4} fill="var(--color-course)" stroke="var(--color-paper)" strokeWidth={2} />
-            <text x={x(times[lowI])} y={y(vals[lowI]) + 18} textAnchor="middle" fontSize={12} fill="var(--color-ink)" className="font-display">
+            <circle className="fill-course stroke-paper" cx={x(times[lowI])} cy={y(vals[lowI])} r={4} strokeWidth={2} />
+            <text x={x(times[lowI])} y={y(vals[lowI]) + 18} textAnchor="middle" fontSize={12} className="font-display fill-ink">
               low {vals[lowI].toFixed(1)}
             </text>
           </>
         )}
         {/* The latest value, at the end of the line. */}
-        <circle cx={x(times[last])} cy={y(vals[last])} r={4.5} fill="var(--color-course)" stroke="var(--color-paper)" strokeWidth={2} />
-        <text x={x(times[last]) + 8} y={y(vals[last]) + 4.5} fontSize={14} fontWeight={700} fill="var(--color-ink)" className="font-display">
+        <circle className="fill-course stroke-paper" cx={x(times[last])} cy={y(vals[last])} r={4.5} strokeWidth={2} />
+        <text x={x(times[last]) + 8} y={y(vals[last]) + 4.5} fontSize={14} fontWeight={700} className="font-display fill-ink">
           {vals[last].toFixed(1)}
         </text>
-        {sel !== null && sel !== last && <circle cx={x(times[cur])} cy={y(vals[cur])} r={5} fill="var(--color-course)" stroke="var(--color-paper)" strokeWidth={2} />}
+        {sel !== null && sel !== last && <circle className="fill-course stroke-paper" cx={x(times[cur])} cy={y(vals[cur])} r={5} strokeWidth={2} />}
 
-        <text x={pad.l} y={H - 6} fontSize={12} fill="var(--color-pencil)" className="font-display tabular-nums">
+        <text x={pad.l} y={H - 6} fontSize={12} className="font-display tabular-nums fill-pencil">
           {fmtShort(points[0].date)}
         </text>
         {last > 0 && (
-          <text x={W - pad.r} y={H - 6} textAnchor="end" fontSize={12} fill="var(--color-pencil)" className="font-display tabular-nums">
+          <text x={W - pad.r} y={H - 6} textAnchor="end" fontSize={12} className="font-display tabular-nums fill-pencil">
             {fmtShort(points[last].date)}
           </text>
         )}

@@ -176,7 +176,8 @@ else ok('backup exports the round and leaves out the API key');
 await page.reload();
 await page.getByText('Your realistic week').waitFor();
 await nav('Progress').click();
-await page.getByText('Test Links').waitFor();
+// The course now shows on the honour board and chart too, so look for the All rounds link.
+await page.getByRole('link', { name: 'Test Links', exact: true }).waitFor();
 ok('data survives reload');
 
 // --- Horizontal overflow check on each main screen
