@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db, setSetting } from './db';
+import Dexie from 'dexie';
+import { GolfDB, db, setSetting } from './db';
 import { exportBackup, importBackup } from './backup';
 import { saveRound } from './actions';
 import type { HoleEntry, Profile, Round } from '../domain/types';
@@ -32,6 +33,43 @@ describe('database version 2', () => {
   it('keeps past scores in their own table', async () => {
     await db.scores.add({ date: '2026-09-01', courseId: 1, courseName: 'Albert Park', holes: 18, score: 101 });
     expect(await db.scores.count()).toBe(1);
+  });
+
+  it('keeps everything saved under version 1 when the phone upgrades', async () => {
+    const name = 'upgrade-check';
+    await Dexie.delete(name);
+    // The database exactly as the first version of the app left it.
+    const v1 = new Dexie(name);
+    v1.version(1).stores({
+      profile: 'id',
+      courses: '++id, name',
+      rounds: '++id, date',
+      plans: 'weekStart',
+      practice: '++id, date, weekStart, drillId',
+      clips: '++id, createdAt',
+      reviews: '++id, clipId, createdAt',
+      settings: 'key',
+    });
+    await v1.table('profile').put({ ...profile, hcpFactor: undefined, bag: undefined });
+    await v1.table('courses').add({ name: 'Albert Park', pars: Array(18).fill(4) });
+    await v1.table('rounds').add(round('2026-10-04', 6));
+    await v1.table('settings').put({ key: 'anthropicApiKey', value: 'sk-ant-kept' });
+    v1.close();
+
+    const upgraded = new GolfDB(name);
+    try {
+      await upgraded.open();
+      expect(upgraded.verno).toBe(2);
+      expect((await upgraded.profile.get('me'))?.typicalScore).toBe(104);
+      expect(await upgraded.courses.count()).toBe(1);
+      expect((await upgraded.rounds.toArray()).map((r) => r.date)).toEqual(['2026-10-04']);
+      expect((await upgraded.settings.get('anthropicApiKey'))?.value).toBe('sk-ant-kept');
+      await upgraded.scores.add({ date: '2026-09-01', courseId: 1, courseName: 'Albert Park', holes: 18, score: 101 });
+      expect(await upgraded.scores.count()).toBe(1);
+    } finally {
+      upgraded.close();
+      await Dexie.delete(name);
+    }
   });
 });
 
