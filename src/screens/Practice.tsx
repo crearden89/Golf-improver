@@ -13,12 +13,13 @@ import { Button, Card, Field, H2, Label, Leader, Page, Pill, Stepper, inputClass
 import { Mark } from '../components/Scorecard';
 import { IconRestart, IconTick } from '../components/icons';
 import { fmtShort } from '../format';
+import { useToday } from '../useToday';
 
 export default function Practice() {
   const { key, drillId } = useParams();
   const navigate = useNavigate();
   // Read the clock once, not on every render.
-  const [ws] = useState(() => weekStartOf(new Date()));
+  const ws = weekStartOf(useToday());
   const profile = useLiveQuery(() => db.profile.get('me'));
   const plan = useLiveQuery(() => db.plans.get(ws), [ws]);
   const session = key ? plan?.sessions.find((s) => s.key === key) : undefined;

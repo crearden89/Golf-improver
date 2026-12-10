@@ -13,9 +13,10 @@ import { IconChevronRight, IconGear, IconTick } from '../components/icons';
 import { Mark } from '../components/Scorecard';
 import { HcpChange } from '../components/HcpChange';
 import { fmtDate, plural } from '../format';
+import { useToday } from '../useToday';
 
 export default function Today() {
-  const today = new Date();
+  const today = useToday();
   const ws = weekStartOf(today);
   const profile = useLiveQuery(() => db.profile.get('me'));
   const rounds = useLiveQuery(() => db.rounds.toArray(), []);

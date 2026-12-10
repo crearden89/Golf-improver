@@ -1,14 +1,14 @@
-import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { isoWeek } from '../domain/planner';
 import { getStage } from '../domain/stages';
 import { APP_NAME } from '../brand';
+import { useToday } from '../useToday';
 
 /** The small printed line across the top of every page: "WK 50 · STAGE 1 · BREAK 100". */
 export function RunningHead() {
   const profile = useLiveQuery(() => db.profile.get('me'));
-  const [week] = useState(() => isoWeek(new Date()));
+  const week = isoWeek(useToday());
   const stage = profile ? getStage(profile.stageReached) : null;
   return (
     <div className="caps flex items-baseline justify-between gap-3 border-b border-ink/30 pb-1 text-[0.8rem] text-pencil">

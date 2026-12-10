@@ -21,15 +21,6 @@
   --color-highlight: #f6e27a;
   --color-gold: #e2c46b;
 
-  /* Older names, mapped onto the new palette until every screen has moved over. */
-  --color-fairway-50: #eef3ea;
-  --color-fairway-100: #d7e3d3;
-  --color-fairway-600: #2e6a4c;
-  --color-fairway-700: #1f4d36;
-  --color-fairway-800: #1f4d36;
-  --color-fairway-900: #163a28;
-  --color-sand: #f4eedf;
-
   --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Barlow Condensed", "Arial Narrow", ui-sans-serif, sans-serif;
   --font-hand: "Caveat", "Bradley Hand", "Segoe Print", cursive;

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
@@ -7,7 +6,7 @@ import { STAGES, gateStatus } from '../domain/stages';
 import { FOCUS_LABEL, LEAK_WINDOW, rankLeaks } from '../domain/focus';
 import { honourBoard } from '../domain/honours';
 import { newestFirst, roundStats } from '../domain/stats';
-import { commitmentKept } from '../domain/planner';
+import { commitmentKept, isoDate } from '../domain/planner';
 import { Card, H2, Highlight, Label, Leader, Page, Pill } from '../components/ui';
 import { BenchmarkTable } from '../components/BenchmarkTable';
 import { ScoreChart } from '../components/ScoreChart';
@@ -15,6 +14,7 @@ import { HonourBoard } from '../components/HonourBoard';
 import { HcpChange } from '../components/HcpChange';
 import { IconChevronRight, IconTick } from '../components/icons';
 import { fmtNum, fmtShort, plural } from '../format';
+import { useToday } from '../useToday';
 
 export default function Progress() {
   const profile = useLiveQuery(() => db.profile.get('me'));
@@ -22,8 +22,9 @@ export default function Progress() {
   const practice = useLiveQuery(() => db.practice.toArray(), []);
   const plans = useLiveQuery(() => db.plans.toArray(), []);
   const hcp = useHandicap();
-  // Read the clock once, not on every render.
-  const [last28] = useState(() => new Date(Date.now() - 28 * 864e5).toISOString().slice(0, 10));
+  // The last 28 days, ending today; useToday moves on when the day does.
+  const today = useToday();
+  const last28 = isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 28));
   if (!profile || !rounds || !practice || !plans) return null;
 
   const stage = STAGES[profile.stageReached - 1];

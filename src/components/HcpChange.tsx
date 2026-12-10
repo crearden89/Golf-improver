@@ -1,6 +1,6 @@
 import { IconArrowRight } from './icons';
 
-/** "▼ 0.8" in green when the handicap went down, "▲ 0.8" in red when it went up. */
+/** A drawn arrow and the change: down in green when the handicap fell, up in red when it rose. */
 export function HcpChange({ change, className = '' }: { change: number | null; className?: string }) {
   if (change === null) return null;
   if (change === 0) return <span className={`text-sm text-pencil ${className}`}>no change</span>;
