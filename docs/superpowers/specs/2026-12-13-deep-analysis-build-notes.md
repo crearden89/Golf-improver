@@ -106,6 +106,8 @@ The final review was a self-review by the builder, not a fresh reviewer.
 - Final: fixed Cancel could hang behind a video seek that never settles, blocking every later run — runStore.test "stops on Cancel even when the run is stuck waiting on the video, and never saves what it returns later" RED→GREEN, suite 363/363
 - Final: fixed restoring a backup on a new or wiped phone could attach an old deep analysis to the next swing filmed (clip numbers restart at 1) — db.test "leaves out an analysis whose swing isn't on this phone, so a new swing never shows an old one's results" RED→GREEN, suite 363/363
 - Fixed after the review, as asked: restoring a backup on a new or wiped phone brought AI swing reviews back unfiltered, so the next swing filmed could show an old review (round-1 code, same cause as the deep-analysis fix) — db.test "leaves out an AI review whose swing isn’t on this phone, so a new swing never shows an old one’s review" RED→GREEN, suite 365/365
+- Before publishing (prompt-loop and red-team review): the Deep analysis card now says before Run that Claude gets about 30 still pictures and the numbers, never the video — it only said the video stays on the phone; smoke-test check RED→GREEN.
+- Before publishing: the smoke test fails on any request to a site other than the app and Claude (shown to catch a banned address first), and the club-path code no longer names the owner.
 
 ## Small things left for later
 
@@ -123,3 +125,4 @@ These need a real iPhone: see the manual test in section 13.7 of the design.
 - Whether iPhone Safari reliably fires the video's `loadeddata` and `seeked` events as the app steps through the frames — if not, a run stalls on the video (Cancel still stops it).
 - How long a run takes on a phone, and whether memory holds with the pose model (9.4 MB) and the MediaPipe engine (14.8 MB) loaded.
 - The app now keeps about 25 MB for offline use, most of it the pose model and engine, so the first open after this update is a bigger download.
+- Whether "Save report as PDF" works inside the home-screen app: printing has often done nothing in iPhone home-screen web apps. If it does nothing, open the report in Safari itself.
