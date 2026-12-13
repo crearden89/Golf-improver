@@ -1,0 +1,166 @@
+{
+ "retrieved": "2026-12-13",
+ "note": "Reference values for the nine checks. Pro and average-amateur figures are approximate and come from coaching sources, not from one lab. Review once a year. Angles measured from a phone video are approximate (see spec section 6).",
+ "checks": [
+  {
+   "key": "setupBend",
+   "label": "Bend over at the start",
+   "unit": "deg",
+   "you": "spineDeg.address",
+   "pass": "30 <= x <= 45",
+   "pro": "about 40",
+   "average": "about 40",
+   "sources": [
+    "golftec-forward-bend"
+   ]
+  },
+  {
+   "key": "headSteady",
+   "label": "Head stays still",
+   "unit": "cm",
+   "you": "headMaxCm",
+   "pass": "x <= 5",
+   "pro": "about 3",
+   "average": "about 5",
+   "sources": [
+    "head-movement-study"
+   ],
+   "caveat": "The study measured movement toward the target; this view measures toward/away from the ball and up/down."
+  },
+  {
+   "key": "trailKneeLoads",
+   "label": "Back knee straightens going back",
+   "unit": "deg",
+   "you": "trailKneeStraightenDeg",
+   "pass": "x >= 5",
+   "pro": "about 8",
+   "average": "a little",
+   "sources": [
+    "golftec-trail-knee"
+   ]
+  },
+  {
+   "key": "backswingTime",
+   "label": "Time to swing back",
+   "unit": "s",
+   "you": "backswingS",
+   "pass": "x <= 1.2",
+   "pro": "0.75 to 0.9",
+   "average": "about 0.8",
+   "sources": [
+    "tpi-timing",
+    "golf-com-tempo",
+    "grober-tempo",
+    "garmin-tempo"
+   ]
+  },
+  {
+   "key": "downswingTime",
+   "label": "Time to swing down",
+   "unit": "s",
+   "you": "downswingS",
+   "pass": "x <= 0.5",
+   "pro": "0.25 to 0.3",
+   "average": "about 0.4",
+   "sources": [
+    "golf-com-tempo",
+    "grober-tempo"
+   ]
+  },
+  {
+   "key": "tempo",
+   "label": "Rhythm (back time divided by down time)",
+   "unit": "ratio",
+   "you": "tempo",
+   "pass": "2.5 <= x <= 3.5",
+   "pro": "3 to 1",
+   "average": "about 2 to 1",
+   "sources": [
+    "tpi-timing",
+    "tour-tempo",
+    "grober-tempo"
+   ]
+  },
+  {
+   "key": "postureHeld",
+   "label": "Stay bent over until you hit",
+   "unit": "deg",
+   "you": "spineLossDeg",
+   "pass": "x <= 5",
+   "pro": "stay bent",
+   "average": "most stand up",
+   "sources": [
+    "tpi-early-extension",
+    "golftec-forward-bend"
+   ]
+  },
+  {
+   "key": "hipTurnBack",
+   "label": "Hips turn going back",
+   "unit": "deg",
+   "you": "hipTurnBackDeg",
+   "pass": "x >= 35",
+   "pro": "about 45",
+   "average": "less than pros",
+   "sources": [
+    "golftec-hip-turn"
+   ],
+   "confidence": "low"
+  },
+  {
+   "key": "hipsOpenAtImpact",
+   "label": "Hips face the target when you hit",
+   "unit": "deg",
+   "you": "hipsOpenAtImpactDeg",
+   "pass": "x >= 25",
+   "pro": "about 36",
+   "average": "about 20",
+   "sources": [
+    "golftec-hip-turn"
+   ],
+   "confidence": "low"
+  }
+ ],
+ "sources": {
+  "tpi-timing": {
+   "title": "TPI: Measuring the timing of the golf swing from video (3:1 tour driver ratio)",
+   "url": "https://www.mytpi.com/articles/biomechanics/measuring-the-timing-of-the-golf-swing-from-video"
+  },
+  "tour-tempo": {
+   "title": "Tour Tempo (John Novosel): 27/9, 24/8, 21/7 frame ratios",
+   "url": "https://practical-golf.com/swing-tempo"
+  },
+  "golf-com-tempo": {
+   "title": "GOLF.com: tour backswing about 0.75 s, downswing about 0.25 s",
+   "url": "https://golf.com/instruction/why-golf-swing-tempo-keys-distance/"
+  },
+  "grober-tempo": {
+   "title": "Grober (Yale): Measuring tempo, rhythm and timing; 25-handicap 830 ms back, 433 ms down",
+   "url": "https://arxiv.org/pdf/1001.1137"
+  },
+  "garmin-tempo": {
+   "title": "Garmin TruSwing: 3.0 tempo, e.g. 0.7/0.23 s or 1.2/0.4 s",
+   "url": "https://www8.garmin.com/manuals/webhelp/truswing/EN-GB/GUID-CC3A61DE-E455-4192-9DA6-C8B0B4EC4A07.html"
+  },
+  "golftec-forward-bend": {
+   "title": "GOLFTEC via GOLF.com: tour players about 40 deg forward bend at address",
+   "url": "https://golf.com/instruction/key-relationship-maintain-posture-golftec"
+  },
+  "tpi-early-extension": {
+   "title": "TPI: 67% of 90,000+ screened golfers early extend",
+   "url": "https://www.mytpi.com/articles/swing/early-extension-swing-characteristic"
+  },
+  "golftec-hip-turn": {
+   "title": "GOLFTEC: about 45 deg hip turn at the top; 36 deg open at impact (tour) vs 19.5 deg",
+   "url": "https://golftec.com/blog-posts/1-swing-lighter-turn-more-and-hit-it-farther"
+  },
+  "golftec-trail-knee": {
+   "title": "GOLFTEC via GOLF.com: trail knee 8 deg straighter at the top adds turn",
+   "url": "https://golf.com/instruction/lower-body-shoulder-turn-golftec/"
+  },
+  "head-movement-study": {
+   "title": "Kinematic analysis by skill level: lateral head movement at impact 31 mm vs 52 mm",
+   "url": "https://ojs.ub.uni-konstanz.de/cpa/article/view/1991/1859"
+  }
+ }
+}

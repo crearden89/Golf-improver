@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>Cam - Golf player report - 13 December 2026</title>
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --bg: #0E1116; --card: #161A21; --line: #262B34;
+    --text: #FFFFFF; --muted: #A3AAB5; --dim: #6B7280; --acc: #D4FF3A;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 210mm; height: 297mm; background: var(--bg); color: var(--text);
+    font-family: "Inter", sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 210mm; height: 297mm; padding: 10mm 12mm 8mm; display: flex; flex-direction: column; gap: 4mm; overflow: hidden; }
+  .eyebrow { font-size: 8.5pt; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--acc); }
+  h2 { font-size: 8.5pt; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 2.2mm; }
+
+  /* header */
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid var(--line); padding-bottom: 3mm; }
+  .name { font-family: "Inter Display", "Inter"; font-size: 40pt; font-weight: 800; line-height: 1; letter-spacing: -0.02em; margin-top: 1.5mm; }
+  .meta { font-size: 11pt; color: var(--muted); margin-top: 2mm; }
+  .meta b { color: var(--text); font-weight: 600; }
+  .score { text-align: right; }
+  .score .num { font-family: "Inter Display", "Inter"; font-size: 56pt; font-weight: 800; line-height: 0.9; color: var(--acc); letter-spacing: -0.02em; }
+  .score .num span { color: var(--text); font-size: 34pt; }
+  .score .lab { font-size: 10pt; color: var(--muted); margin-top: 1.5mm; }
+
+  /* table */
+  table { width: 100%; border-collapse: collapse; font-size: 9.6pt; }
+  th { text-align: left; font-size: 7.5pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim);
+       padding: 0 2mm 1.6mm; border-bottom: 1px solid var(--line); }
+  td { padding: 0.8mm 2mm; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  td.what { font-weight: 600; }
+  td.you { font-weight: 700; }
+  td.n, th.n { color: var(--muted); }
+  td.res { white-space: nowrap; font-weight: 700; font-size: 9pt; }
+  .good { color: var(--acc); }
+  .work { color: var(--muted); }
+  .mk { display: inline-block; width: 4.2mm; height: 4.2mm; border-radius: 50%; text-align: center; line-height: 4.2mm;
+        font-size: 7.5pt; margin-right: 1.4mm; vertical-align: -0.6mm; }
+  .good .mk { background: var(--acc); color: #0E1116; }
+  .work .mk { border: 1.2px solid var(--dim); color: var(--muted); line-height: 3.8mm; }
+
+  /* middle row */
+  .mid { display: grid; grid-template-columns: 58mm 1fr; gap: 6mm; }
+  .card { background: var(--card); border-radius: 3mm; padding: 3.5mm 4mm; }
+  .chart-cap { font-size: 9pt; color: var(--muted); line-height: 1.4; margin-top: 2.5mm; }
+  .chart-cap b { color: var(--text); }
+  .legend { display: flex; gap: 4mm; font-size: 8pt; color: var(--muted); margin-top: 2mm; }
+  .legend i { display: inline-block; width: 3mm; height: 3mm; border-radius: 0.8mm; margin-right: 1.2mm; vertical-align: -0.4mm; }
+  .stills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+  .stills figure { display: flex; flex-direction: column; }
+  .stills img { width: 100%; height: 62mm; object-fit: cover; object-position: center 82%; border-radius: 2.5mm; display: block; }
+  .stills figcaption { font-size: 8.5pt; color: var(--muted); margin-top: 1.5mm; }
+  .stills figcaption b { color: var(--text); }
+
+  /* bottom */
+  .bottom { display: grid; grid-template-columns: 0.9fr 1fr 1.55fr; gap: 4mm; flex: 1; }
+  .bottom p, .bottom li { font-size: 9.3pt; line-height: 1.36; }
+  .item { margin-bottom: 2.4mm; }
+  .item .t { font-weight: 700; font-size: 10.5pt; margin-bottom: 0.6mm; }
+  .item .t .mk { background: var(--acc); color: #0E1116; }
+  .fix { border: 1.6px solid var(--acc); }
+  .fix .big { font-family: "Inter Display", "Inter"; font-size: 17pt; font-weight: 800; color: var(--acc); line-height: 1.1; margin-bottom: 2mm; }
+  .drill { margin-bottom: 1.8mm; }
+  .drill .t { font-weight: 700; font-size: 10pt; }
+  .drill .reps { color: var(--acc); font-weight: 700; }
+  .check { font-size: 8.8pt; color: var(--muted); border-top: 1px solid var(--line); padding-top: 2mm; margin-top: 1mm; line-height: 1.4; }
+  .check b { color: var(--text); }
+  footer { font-size: 7pt; color: var(--dim); line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div>
+      <div class="eyebrow">Player report</div>
+      <div class="name">Cam</div>
+      <div class="meta"><b>Golf</b> · Sunday 13 December 2026 · Driving range, 1 swing filmed</div>
+    </div>
+    <div class="score">
+      <div class="eyebrow" style="margin-bottom:1.5mm">Session score</div>
+      <div class="num">3<span>/9</span></div>
+      <div class="lab">checks passed</div>
+    </div>
+  </header>
+
+  <section>
+    <h2>You against the pros</h2>
+    <table>
+      <thead><tr><th>What we checked</th><th>You</th><th class="n">Average player</th><th class="n">Pro</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td class="what">Bend over at the start</td><td class="you">36°</td><td class="n">about 40°</td><td class="n">about 40°</td><td class="res good"><span class="mk">✓</span>Good</td></tr>
+        <tr><td class="what">Head stays still</td><td class="you">moved 4 cm</td><td class="n">about 5 cm</td><td class="n">about 3 cm</td><td class="res good"><span class="mk">✓</span>Good</td></tr>
+        <tr><td class="what">Back knee straightens going back</td><td class="you">12°</td><td class="n">a little</td><td class="n">about 8°</td><td class="res good"><span class="mk">✓</span>Good</td></tr>
+        <tr><td class="what">Time to swing back</td><td class="you">2.0 sec</td><td class="n">0.8 sec</td><td class="n">0.8 sec</td><td class="res work"><span class="mk">✗</span>Work on</td></tr>
+        <tr><td class="what">Time to swing down</td><td class="you">1.1 sec</td><td class="n">0.4 sec</td><td class="n">0.3 sec</td><td class="res work"><span class="mk">✗</span>Work on</td></tr>
+        <tr><td class="what">Rhythm (back time ÷ down time)</td><td class="you">1.9 to 1</td><td class="n">1.9 to 1</td><td class="n">3 to 1</td><td class="res work"><span class="mk">✗</span>Work on</td></tr>
+        <tr><td class="what">Stay bent over until you hit</td><td class="you">stood up 9°</td><td class="n">most stand up</td><td class="n">stay bent</td><td class="res work"><span class="mk">✗</span>Work on</td></tr>
+        <tr><td class="what">Hips turn going back</td><td class="you">18–28°</td><td class="n">less than pros</td><td class="n">about 45°</td><td class="res work"><span class="mk">✗</span>Work on</td></tr>
+        <tr><td class="what">Hips face the target when you hit</td><td class="you">13°</td><td class="n">about 20°</td><td class="n">about 36°</td><td class="res work"><span class="mk">✗</span>Work on</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="mid">
+    <div class="card">
+      <h2>Swing time</h2>
+      <svg viewBox="0 0 200 108" width="100%" role="img" aria-label="Your swing: 2.0 seconds back, 1.1 seconds down. Pro: 0.8 seconds back, 0.3 seconds down.">
+        <!-- scale: 0-3.5 s over x 30..195 => 47.14 px per second -->
+        <g font-family="Inter" font-size="10" fill="#A3AAB5">
+          <line x1="30" y1="12" x2="30" y2="92" stroke="#262B34" stroke-width="0.6"/>
+          <line x1="77.1" y1="12" x2="77.1" y2="92" stroke="#262B34" stroke-width="0.6"/>
+          <line x1="124.3" y1="12" x2="124.3" y2="92" stroke="#262B34" stroke-width="0.6"/>
+          <line x1="171.4" y1="12" x2="171.4" y2="92" stroke="#262B34" stroke-width="0.6"/>
+          <text x="30" y="104" text-anchor="middle">0</text>
+          <text x="77.1" y="104" text-anchor="middle">1</text>
+          <text x="124.3" y="104" text-anchor="middle">2</text>
+          <text x="171.4" y="104" text-anchor="middle">3 s</text>
+          <text x="0" y="33" fill="#FFFFFF" font-weight="700" font-size="11">You</text>
+          <text x="0" y="73" fill="#FFFFFF" font-weight="700" font-size="11">Pro</text>
+        </g>
+        <!-- You: back 2.03, down 1.08 -->
+        <rect x="30" y="18" width="95.7" height="22" rx="2" fill="#6B7280"/>
+        <rect x="127.7" y="18" width="48.9" height="22" rx="2" fill="#D4FF3A"/>
+        <text x="77.8" y="33" font-family="Inter" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">back 2.0</text>
+        <text x="152.1" y="33" font-family="Inter" font-size="10" font-weight="700" fill="#0E1116" text-anchor="middle">down 1.1</text>
+        <!-- Pro: back 0.80, down 0.27 -->
+        <rect x="30" y="58" width="37.7" height="22" rx="2" fill="#6B7280"/>
+        <rect x="69.7" y="58" width="12.7" height="22" rx="2" fill="#D4FF3A"/>
+        <text x="48.9" y="73" font-family="Inter" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">0.8</text>
+        <text x="87" y="73" font-family="Inter" font-size="10" font-weight="700" fill="#FFFFFF">0.3</text>
+      </svg>
+      <div class="legend"><span><i style="background:#6B7280"></i>Swing back</span><span><i style="background:#D4FF3A"></i>Swing down</span></div>
+      <div class="chart-cap">Pros swing down <b>3 times faster</b> than they swing back. You swing down <b>2 times faster</b>.</div>
+    </div>
+    <div class="stills">
+      <figure><img src="rep_address.jpg" alt=""><figcaption><b>1. Set-up</b> · 10.5 sec. Nice bend.</figcaption></figure>
+      <figure><img src="rep_top.jpg" alt=""><figcaption><b>2. Top</b> · 12.6 sec. Short hip turn.</figcaption></figure>
+      <figure><img src="rep_impact.jpg" alt=""><figcaption><b>3. Hit</b> · 13.75 sec. Hips not turned yet.</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="bottom">
+    <div class="card">
+      <h2>What you do well</h2>
+      <div class="item"><div class="t"><span class="mk">✓</span>Great set-up</div>
+        <p>You bend over at the start just like the pros do.</p></div>
+      <div class="item"><div class="t"><span class="mk">✓</span>Still head</div>
+        <p>Your head moved only about 4 cm. That helps you hit the middle of the club.</p></div>
+    </div>
+    <div class="card fix">
+      <h2>Your one big fix</h2>
+      <div class="big">Swing down faster</div>
+      <p>Going back took you 2 seconds. Coming down took 1 second. Pros come down 3 times faster than they go back.</p>
+      <p style="margin-top:2mm">Keep the slow, smooth backswing. Then turn your belly button to the target and swing through quickly.</p>
+    </div>
+    <div class="card">
+      <h2>Drills for next week</h2>
+      <div class="drill"><div class="t">1. One-two-three, HIT</div>
+        <p>Count “one, two, three” slowly going back. Say “hit!” fast coming down. <span class="reps">3 sets of 10 balls.</span></p></div>
+      <div class="drill"><div class="t">2. Whoosh</div>
+        <p>Hold the club upside down. Make the loudest whoosh just past the ball spot. <span class="reps">3 sets of 10 swings.</span></p></div>
+      <div class="drill"><div class="t">3. Belly button finish</div>
+        <p>Hold your finish for 3 seconds, belly button facing the target. <span class="reps">2 sets of 10 balls.</span></p></div>
+      <div class="check"><b>Is it working?</b> Film one swing from behind again. Coming down should take less than half a second.</div>
+    </div>
+  </section>
+
+  <footer>Measured from one phone video filmed from behind you. Angles from video are close, not exact. Pro and average-player numbers come from TPI, GOLFTEC, Tour Tempo and published swing studies.</footer>
+</div>
+</body>
+</html>

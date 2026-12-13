@@ -1,0 +1,307 @@
+{
+ "about": "Clubhead centre placed by eye on gridded frames (1080x1920) for Cam's 13 Dec 2026 swing. 12.2-12.9 s: the head is behind the golfer's head, so the visible end of the shaft was used. 14.5 and 14.7 s: the club is above the top of the frame; positions are estimates. Clubhead not visible at 14.0-14.1 s (behind the body), so those frames are skipped. Use these to measure the Claude clubhead locator: mean error should be under 40 px on visible frames.",
+ "frameSize": [
+  1080,
+  1920
+ ],
+ "points": [
+  {
+   "time": 10.2,
+   "frame": 306,
+   "x": 320,
+   "y": 1555,
+   "status": "visible"
+  },
+  {
+   "time": 10.4,
+   "frame": 312,
+   "x": 339,
+   "y": 1555,
+   "status": "visible"
+  },
+  {
+   "time": 10.6,
+   "frame": 318,
+   "x": 424,
+   "y": 1500,
+   "status": "visible"
+  },
+  {
+   "time": 10.8,
+   "frame": 324,
+   "x": 567,
+   "y": 1324,
+   "status": "visible"
+  },
+  {
+   "time": 11.0,
+   "frame": 330,
+   "x": 742,
+   "y": 976,
+   "status": "visible"
+  },
+  {
+   "time": 11.2,
+   "frame": 336,
+   "x": 945,
+   "y": 503,
+   "status": "visible"
+  },
+  {
+   "time": 11.4,
+   "frame": 342,
+   "x": 970,
+   "y": 215,
+   "status": "visible"
+  },
+  {
+   "time": 11.6,
+   "frame": 348,
+   "x": 870,
+   "y": 155,
+   "status": "visible"
+  },
+  {
+   "time": 11.8,
+   "frame": 354,
+   "x": 727,
+   "y": 303,
+   "status": "visible"
+  },
+  {
+   "time": 12.0,
+   "frame": 360,
+   "x": 609,
+   "y": 485,
+   "status": "visible"
+  },
+  {
+   "time": 12.2,
+   "frame": 366,
+   "x": 533,
+   "y": 642,
+   "status": "behindHead"
+  },
+  {
+   "time": 12.4,
+   "frame": 372,
+   "x": 588,
+   "y": 660,
+   "status": "behindHead"
+  },
+  {
+   "time": 12.6,
+   "frame": 378,
+   "x": 591,
+   "y": 648,
+   "status": "behindHead"
+  },
+  {
+   "time": 12.8,
+   "frame": 384,
+   "x": 573,
+   "y": 648,
+   "status": "behindHead"
+  },
+  {
+   "time": 12.9,
+   "frame": 387,
+   "x": 600,
+   "y": 648,
+   "status": "behindHead"
+  },
+  {
+   "time": 13.0,
+   "frame": 390,
+   "x": 642,
+   "y": 476,
+   "status": "visible"
+  },
+  {
+   "time": 13.1,
+   "frame": 393,
+   "x": 703,
+   "y": 388,
+   "status": "visible"
+  },
+  {
+   "time": 13.2,
+   "frame": 396,
+   "x": 770,
+   "y": 303,
+   "status": "visible"
+  },
+  {
+   "time": 13.3,
+   "frame": 399,
+   "x": 836,
+   "y": 248,
+   "status": "visible"
+  },
+  {
+   "time": 13.4,
+   "frame": 402,
+   "x": 906,
+   "y": 303,
+   "status": "visible"
+  },
+  {
+   "time": 13.467,
+   "frame": 404,
+   "x": 900,
+   "y": 436,
+   "status": "visible"
+  },
+  {
+   "time": 13.533,
+   "frame": 406,
+   "x": 748,
+   "y": 821,
+   "status": "visible"
+  },
+  {
+   "time": 13.6,
+   "frame": 408,
+   "x": 564,
+   "y": 1279,
+   "status": "visible"
+  },
+  {
+   "time": 13.633,
+   "frame": 409,
+   "x": 467,
+   "y": 1361,
+   "status": "visible"
+  },
+  {
+   "time": 13.667,
+   "frame": 410,
+   "x": 370,
+   "y": 1561,
+   "status": "visible"
+  },
+  {
+   "time": 13.7,
+   "frame": 411,
+   "x": 345,
+   "y": 1552,
+   "status": "visible"
+  },
+  {
+   "time": 13.733,
+   "frame": 412,
+   "x": 352,
+   "y": 1524,
+   "status": "visible"
+  },
+  {
+   "time": 13.767,
+   "frame": 413,
+   "x": 370,
+   "y": 1448,
+   "status": "visible"
+  },
+  {
+   "time": 13.8,
+   "frame": 414,
+   "x": 424,
+   "y": 1330,
+   "status": "visible"
+  },
+  {
+   "time": 13.867,
+   "frame": 416,
+   "x": 512,
+   "y": 1158,
+   "status": "visible"
+  },
+  {
+   "time": 13.933,
+   "frame": 418,
+   "x": 621,
+   "y": 982,
+   "status": "visible"
+  },
+  {
+   "time": 14.2,
+   "frame": 426,
+   "x": 891,
+   "y": 394,
+   "status": "visible"
+  },
+  {
+   "time": 14.3,
+   "frame": 429,
+   "x": 948,
+   "y": 227,
+   "status": "visible"
+  },
+  {
+   "time": 14.5,
+   "frame": 435,
+   "x": 1000,
+   "y": -150,
+   "status": "estimatedOffFrame"
+  },
+  {
+   "time": 14.7,
+   "frame": 441,
+   "x": 850,
+   "y": -200,
+   "status": "estimatedOffFrame"
+  },
+  {
+   "time": 14.9,
+   "frame": 447,
+   "x": 670,
+   "y": 306,
+   "status": "visible"
+  },
+  {
+   "time": 15.1,
+   "frame": 453,
+   "x": 585,
+   "y": 458,
+   "status": "visible"
+  },
+  {
+   "time": 15.2,
+   "frame": 456,
+   "x": 567,
+   "y": 458,
+   "status": "visible"
+  }
+ ],
+ "ballFlight": [
+  {
+   "time": 13.767,
+   "x": 377,
+   "y": 1446
+  },
+  {
+   "time": 13.8,
+   "x": 416,
+   "y": 1235
+  },
+  {
+   "time": 13.833,
+   "x": 433,
+   "y": 1129
+  },
+  {
+   "time": 13.867,
+   "x": 448,
+   "y": 1045
+  },
+  {
+   "time": 13.9,
+   "x": 460,
+   "y": 973
+  },
+  {
+   "time": 13.933,
+   "x": 470,
+   "y": 912
+  }
+ ]
+}

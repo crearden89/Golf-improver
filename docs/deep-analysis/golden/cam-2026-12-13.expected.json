@@ -1,0 +1,78 @@
+{
+ "source": "reference_metrics.py on cam-2026-12-13.landmarks.json",
+ "expected": {
+  "pxPerCm": 6.191,
+  "times": {
+   "takeaway": 10.5,
+   "top": 12.567,
+   "downswingStart": 12.633,
+   "impact": 13.75,
+   "finish": 15.233,
+   "addressWindow": [
+    9.8,
+    10.267
+   ],
+   "audioImpactGap": 0.015
+  },
+  "frames": {
+   "takeaway": 315,
+   "top": 377,
+   "downswingStart": 379,
+   "impact": 412,
+   "finish": 457
+  },
+  "backswingS": 2.067,
+  "pauseS": 0.067,
+  "downswingS": 1.117,
+  "tempo": 1.851,
+  "spineDeg": {
+   "address": 34.282,
+   "top": 31.288,
+   "impact": 25.915
+  },
+  "leadKneeDeg": {
+   "address": 21.444,
+   "top": 40.299,
+   "impact": 33.338
+  },
+  "trailKneeDeg": {
+   "address": 30.219,
+   "top": 19.575,
+   "impact": 46.702
+  },
+  "headMaxCm": 4.437,
+  "headMaxTime": 11.533,
+  "headAtImpactCm": 2.979,
+  "hipTurnBackDeg": 32.444,
+  "hipsOpenAtImpactDeg": 8.959,
+  "trailKneeStraightenDeg": 10.644,
+  "spineLossDeg": 8.367,
+  "checks": {
+   "setupBend": true,
+   "headSteady": true,
+   "trailKneeLoads": true,
+   "backswingTime": false,
+   "downswingTime": false,
+   "tempo": false,
+   "postureHeld": false,
+   "hipTurnBack": false,
+   "hipsOpenAtImpact": false
+  },
+  "score": 3
+ },
+ "tolerance": {
+  "times.*": 0.07,
+  "backswingS": 0.07,
+  "downswingS": 0.07,
+  "tempo": 0.15,
+  "spineDeg.*": 1.5,
+  "leadKneeDeg.*": 3.0,
+  "trailKneeDeg.*": 3.0,
+  "headMaxCm": 0.5,
+  "hipTurnBackDeg": 5.0,
+  "hipsOpenAtImpactDeg": 5.0,
+  "pxPerCm": 0.05,
+  "score": 0,
+  "checks.*": 0
+ }
+}
