@@ -53,7 +53,7 @@ export function pickLocatorFrames(times: KeyTimes, fps: number, window: { startF
       ...steps(at(times.takeaway) - at(0.3), top, at(slowS)),
       // Ruling (Task 7): the spec's 0.1 s pace runs from the top to the downswing start + 0.1 s, and
       // every frame from 60% of the way down. On a slow downswing that leaves a hole (0.57 s on
-      // Cam's clip), so the top's pace carries on until the fast part starts, as the session's own
+      // the golden clip), so the top's pace carries on until the fast part starts, as the session's own
       // marks did (every 0.1 s from 13.0 to 13.4 s).
       ...steps(top, Math.max(ds + at(0.1), fastStart), at(midS)),
       ...steps(Math.ceil(fastStart - EPS), fastEnd, fastEvery),
@@ -185,7 +185,7 @@ function outlierBy(prev: Seen, mark: Seen, next: Seen, handsAt: (frame: number) 
     return dist(mark.pos, other.pos) > 3 * (a && b ? dist(a, b) : 0) + slackPx;
   };
   if (!jumps(prev) || !jumps(next)) return 0;
-  // Ruling (Task 7): that test alone drops 7 of the 31 real marks on Cam's golden swing, where the
+  // Ruling (Task 7): that test alone drops 7 of the 31 real marks on the golden swing, where the
   // club whips round much faster than the hands (494 px against 10 px at 13.53–13.6 s); it came from
   // the session's frame-by-frame shaft finder, where it was only a cost. So a mark must also sit
   // further from where its neighbours put it than they are apart (+ the slack): the club's own

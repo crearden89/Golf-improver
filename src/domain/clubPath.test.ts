@@ -61,7 +61,7 @@ describe('picking the frames for Claude (spec 8.1)', () => {
     ]);
   });
 
-  it('thins the slow parts first on Cam’s slow swing, and never leaves a stretch the path couldn’t cross', () => {
+  it('thins the slow parts first on the golden slow swing, and never leaves a stretch the path couldn’t cross', () => {
     const frames = pickLocatorFrames(camTimes, FPS, { startFrame: 0, endFrame: 861 });
     // The spec's pace gives 47 frames. Going back and through follows slow down to every 0.3 s,
     // then the top, and only then the fast part to every second frame.
