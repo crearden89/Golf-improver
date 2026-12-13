@@ -31,6 +31,17 @@ const fit = (w, h) => ({ k: h / golden.frameHeight, dx: (w - (golden.frameWidth 
 
 const browser = await chromium.launch();
 const context = await browser.newContext({ ...devices['iPhone 14'] });
+// Build prompt "Must not": no network calls beyond the Claude calls (faked below) and the app's own
+// files. Requests to any other site are collected and fail the run at the end.
+const appOrigin = new URL(BASE).origin;
+const otherSites = new Set();
+const watchSites = (ctx) =>
+  ctx.on('request', (req) => {
+    const url = new URL(req.url());
+    if (!url.protocol.startsWith('http')) return; // data: and blob: addresses never leave the phone
+    if (url.origin !== appOrigin && url.origin !== 'https://api.anthropic.com') otherSites.add(url.host);
+  });
+watchSites(context);
 await context.addInitScript(
   ({ L, W, first, step, srcW, srcH }) => {
     const at = (t) => first + step * Math.round(t * 30);
@@ -452,6 +463,7 @@ ok('no sideways scrolling on main screens');
 
 // --- Coming back to the app on a Monday shows the new week (iOS often resumes without a reload)
 const monday = await browser.newContext({ ...devices['iPhone 14'], timezoneId: 'Australia/Melbourne' });
+watchSites(monday);
 const mp = await monday.newPage();
 mp.on('pageerror', (e) => errors.push(e.message));
 await mp.clock.install({ time: new Date('2026-12-13T23:57:00+11:00') }); // a Sunday night in Melbourne
@@ -491,6 +503,8 @@ if (!rolled || !weeks.includes('2026-12-14')) fail(`after midnight: running head
 else ok('past midnight on Sunday, the app shows week 51 and plans the new week');
 await monday.close();
 
+if (otherSites.size) fail(`requests to other sites: ${[...otherSites].join(', ')}`);
+else ok('no requests to any site but the app and Claude');
 if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
 await browser.close();
 console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
