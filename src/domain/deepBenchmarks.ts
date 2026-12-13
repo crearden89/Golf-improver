@@ -12,44 +12,55 @@ export const BENCHMARK_NOTE =
 
 export type BenchmarkUnit = 'deg' | 'cm' | 's' | 'ratio';
 
+/** short: the source's name in the player report's footer (spec 12), where the full titles don't fit. */
 export const BENCHMARK_SOURCES = {
   'tpi-timing': {
+    short: 'TPI swing timing',
     title: 'TPI: Measuring the timing of the golf swing from video (3:1 tour driver ratio)',
     url: 'https://www.mytpi.com/articles/biomechanics/measuring-the-timing-of-the-golf-swing-from-video',
   },
   'tour-tempo': {
+    short: 'Tour Tempo',
     title: 'Tour Tempo (John Novosel): 27/9, 24/8, 21/7 frame ratios',
     url: 'https://practical-golf.com/swing-tempo',
   },
   'golf-com-tempo': {
+    short: 'GOLF.com tempo',
     title: 'GOLF.com: tour backswing about 0.75 s, downswing about 0.25 s',
     url: 'https://golf.com/instruction/why-golf-swing-tempo-keys-distance/',
   },
   'grober-tempo': {
+    short: 'Grober, Yale',
     title: 'Grober (Yale): Measuring tempo, rhythm and timing; 25-handicap 830 ms back, 433 ms down',
     url: 'https://arxiv.org/pdf/1001.1137',
   },
   'garmin-tempo': {
+    short: 'Garmin TruSwing',
     title: 'Garmin TruSwing: 3.0 tempo, e.g. 0.7/0.23 s or 1.2/0.4 s',
     url: 'https://www8.garmin.com/manuals/webhelp/truswing/EN-GB/GUID-CC3A61DE-E455-4192-9DA6-C8B0B4EC4A07.html',
   },
   'golftec-forward-bend': {
+    short: 'GOLFTEC posture',
     title: 'GOLFTEC via GOLF.com: tour players about 40° forward bend at address',
     url: 'https://golf.com/instruction/key-relationship-maintain-posture-golftec',
   },
   'tpi-early-extension': {
+    short: 'TPI early extension',
     title: 'TPI: 67% of 90,000+ screened golfers early extend',
     url: 'https://www.mytpi.com/articles/swing/early-extension-swing-characteristic',
   },
   'golftec-hip-turn': {
+    short: 'GOLFTEC hip turn',
     title: 'GOLFTEC: about 45° hip turn at the top; 36° open at impact (tour) vs 19.5°',
     url: 'https://golftec.com/blog-posts/1-swing-lighter-turn-more-and-hit-it-farther',
   },
   'golftec-trail-knee': {
+    short: 'GOLFTEC trail knee',
     title: 'GOLFTEC via GOLF.com: trail knee 8° straighter at the top adds turn',
     url: 'https://golf.com/instruction/lower-body-shoulder-turn-golftec/',
   },
   'head-movement-study': {
+    short: 'Head movement study',
     title: 'Kinematic analysis by skill level: lateral head movement at impact 31 mm vs 52 mm',
     url: 'https://ojs.ub.uni-konstanz.de/cpa/article/view/1991/1859',
   },

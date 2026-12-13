@@ -6,6 +6,19 @@ export function fmtDate(iso: string): string {
   return dateFmt.format(parse(iso));
 }
 
+const longFmt = new Intl.DateTimeFormat('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const dayMonthYearFmt = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** "Sunday 13 December 2026": the player report's heading (spec 12). */
+export function fmtLong(iso: string): string {
+  return longFmt.format(parse(iso));
+}
+
+/** "13 December 2026" */
+export function fmtDayMonthYear(iso: string): string {
+  return dayMonthYearFmt.format(parse(iso));
+}
+
 /** "09/12/2026" */
 export function fmtShort(iso: string): string {
   return shortFmt.format(parse(iso));

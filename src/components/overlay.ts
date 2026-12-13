@@ -10,6 +10,13 @@ import { sides } from '../domain/handedness';
 /** spec 11: the only colours Deep analysis adds to the app. The outline keeps lines visible on sky and grass. */
 export const OVERLAY_COLOURS = { lead: '#FF8C1A', trail: '#22D3EE', back: '#FFFFFF', club: '#DCFF00', outline: '#0b0f0d' } as const;
 
+/** The body's colours. The player and the tracking check use OVERLAY_COLOURS; the report draws it all white (spec 12). */
+export interface BodyColours {
+  lead: string;
+  trail: string;
+  back: string;
+}
+
 type Anchor = Joint2D | 'hips' | 'shoulders' | 'head';
 export interface Segment {
   from: Anchor;
@@ -19,7 +26,7 @@ export interface Segment {
 }
 
 /** spec 11: both arms and legs, a thin shoulder line and hip line, and the back (hips → shoulders → head). */
-export function bodySegments(h: Handedness): Segment[] {
+export function bodySegments(h: Handedness, colours: BodyColours = OVERLAY_COLOURS): Segment[] {
   const { leadSide, trailSide } = sides(h);
   const limbs = (s: 'left' | 'right', colour: string): Segment[] => [
     { from: `${s}_shoulder`, to: `${s}_elbow`, colour },
@@ -28,12 +35,12 @@ export function bodySegments(h: Handedness): Segment[] {
     { from: `${s}_knee`, to: `${s}_ankle`, colour },
   ];
   return [
-    { from: 'left_shoulder', to: 'right_shoulder', colour: OVERLAY_COLOURS.back, thin: true },
-    { from: 'left_hip', to: 'right_hip', colour: OVERLAY_COLOURS.back, thin: true },
-    ...limbs(trailSide, OVERLAY_COLOURS.trail),
-    ...limbs(leadSide, OVERLAY_COLOURS.lead),
-    { from: 'hips', to: 'shoulders', colour: OVERLAY_COLOURS.back },
-    { from: 'shoulders', to: 'head', colour: OVERLAY_COLOURS.back },
+    { from: 'left_shoulder', to: 'right_shoulder', colour: colours.back, thin: true },
+    { from: 'left_hip', to: 'right_hip', colour: colours.back, thin: true },
+    ...limbs(trailSide, colours.trail),
+    ...limbs(leadSide, colours.lead),
+    { from: 'hips', to: 'shoulders', colour: colours.back },
+    { from: 'shoulders', to: 'head', colour: colours.back },
   ];
 }
 
@@ -106,14 +113,22 @@ const toCanvas = (p: Pt, view: View): Pt => [p[0] * view.scale + view.dx, p[1] *
 const unitFor = (view: View, frameHeight: number, weight: number) => (frameHeight / 1920) * view.scale * weight;
 
 /** Draw the golfer's lines and joint dots (spec 11). */
-export function drawBody(ctx: CanvasRenderingContext2D, points: Partial<Record<Joint2D, Pt>>, h: Handedness, view: View, frameHeight: number, weight = 1): void {
+export function drawBody(
+  ctx: CanvasRenderingContext2D,
+  points: Partial<Record<Joint2D, Pt>>,
+  h: Handedness,
+  view: View,
+  frameHeight: number,
+  weight = 1,
+  colours: BodyColours = OVERLAY_COLOURS,
+): void {
   const unit = unitFor(view, frameHeight, weight);
   const width = Math.max(1.5, 7 * unit);
   const at = (p: Pt): Pt => toCanvas(p, view);
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  for (const s of bodySegments(h)) {
+  for (const s of bodySegments(h, colours)) {
     const a = anchor(points, s.from);
     const b = anchor(points, s.to);
     if (!a || !b) continue;
@@ -134,9 +149,9 @@ export function drawBody(ctx: CanvasRenderingContext2D, points: Partial<Record<J
   }
   const { leadSide, trailSide } = sides(h);
   const dots: [Pt | undefined, string][] = [
-    ...DOT_PARTS.map((part): [Pt | undefined, string] => [points[`${trailSide}_${part}`], OVERLAY_COLOURS.trail]),
-    ...DOT_PARTS.map((part): [Pt | undefined, string] => [points[`${leadSide}_${part}`], OVERLAY_COLOURS.lead]),
-    [anchor(points, 'head'), OVERLAY_COLOURS.back],
+    ...DOT_PARTS.map((part): [Pt | undefined, string] => [points[`${trailSide}_${part}`], colours.trail]),
+    ...DOT_PARTS.map((part): [Pt | undefined, string] => [points[`${leadSide}_${part}`], colours.lead]),
+    [anchor(points, 'head'), colours.back],
   ];
   ctx.lineWidth = Math.max(1, 2 * unit);
   ctx.strokeStyle = OVERLAY_COLOURS.outline;
@@ -219,7 +234,7 @@ function glowLine(ctx: CanvasRenderingContext2D, points: Pt[], view: View, unit:
 /**
  * spec 11: the clubhead's path as a bright lime line with a soft glow, and a dot on the clubhead
  * now. Each stretch the club was seen is its own line (spec 8: never a curve across a gap).
- * opacity fades it out after the finish.
+ * opacity fades it out after the finish. The report draws it in its one accent colour (spec 12).
  */
 export function drawClubPath(
   ctx: CanvasRenderingContext2D,
@@ -228,13 +243,14 @@ export function drawClubPath(
   frameHeight: number,
   opacity = 1,
   weight = 1,
+  colour: string = OVERLAY_COLOURS.club,
 ): void {
   if (opacity <= 0) return;
   const unit = unitFor(view, frameHeight, weight);
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = OVERLAY_COLOURS.club;
+  ctx.strokeStyle = colour;
   for (const line of club.lines) {
     if (line.length >= 2)
       glowLine(
@@ -255,7 +271,7 @@ export function drawClubPath(
     ctx.globalAlpha = opacity;
     ctx.beginPath();
     ctx.arc(x, y, Math.max(3, 11 * unit), 0, Math.PI * 2);
-    ctx.fillStyle = OVERLAY_COLOURS.club;
+    ctx.fillStyle = colour;
     ctx.fill();
     ctx.lineWidth = Math.max(1, 3 * unit);
     ctx.strokeStyle = OVERLAY_COLOURS.outline;

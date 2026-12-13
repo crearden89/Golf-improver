@@ -207,3 +207,54 @@ describe('drawing the club, the burst and the launch line (spec 11)', () => {
     expect(width(2)).toBeCloseTo(width(1) * 2, 6);
   });
 });
+
+describe('the report’s colours (spec 12: white lines and the accent club path)', () => {
+  const view: View = { scale: 0.5, dx: 10, dy: 20 };
+  const white = { lead: '#ffffff', trail: '#ffffff', back: '#ffffff' };
+  it('draws every line and joint of the body in the colours it is given', () => {
+    const { ctx, marks } = recorder();
+    const points: Partial<Record<Joint2D, Pt>> = {
+      left_shoulder: [0, 0],
+      left_elbow: [0, 100],
+      right_shoulder: [50, 0],
+      right_elbow: [50, 100],
+      left_hip: [0, 200],
+      right_hip: [50, 200],
+      left_ear: [10, -40],
+      right_ear: [40, -40],
+    };
+    drawBody(ctx, points, 'left', view, 1920, 1, white);
+    const coloured = marks.filter((m) => m.style !== OVERLAY_COLOURS.outline);
+    expect(coloured.length).toBeGreaterThan(0);
+    expect(coloured.every((m) => m.style === '#ffffff')).toBe(true);
+    // Both arms were drawn, the lead one too: nothing fell back to orange or blue.
+    expect(marks.some((m) => m.style === OVERLAY_COLOURS.lead || m.style === OVERLAY_COLOURS.trail)).toBe(false);
+  });
+  it('keeps lead in orange and trail in blue when no colours are given', () => {
+    expect(bodySegments('left', white).every((s) => s.colour === '#ffffff')).toBe(true);
+    expect(bodySegments('left').some((s) => s.colour === OVERLAY_COLOURS.lead)).toBe(true);
+  });
+  it('draws the club path and the clubhead in the colour it is given', () => {
+    const { ctx, marks } = recorder();
+    drawClubPath(
+      ctx,
+      {
+        lines: [
+          [
+            [100, 100],
+            [140, 80],
+          ],
+        ],
+        head: [140, 80],
+      },
+      view,
+      1920,
+      1,
+      1,
+      '#f6e27a',
+    );
+    const drawn = marks.filter((m) => m.style !== OVERLAY_COLOURS.outline);
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(drawn.every((m) => m.style === '#f6e27a')).toBe(true);
+  });
+});

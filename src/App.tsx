@@ -21,6 +21,7 @@ import { IconBook, IconClub, IconFlag, IconLadder, IconScorecard } from './compo
 
 // Deep analysis loads when it's opened, so the rest of the app stays small (like the coach review's import).
 const SwingAnalysis = lazy(() => import('./screens/SwingAnalysis'));
+const SwingReport = lazy(() => import('./screens/SwingReport'));
 const loading = <div className="p-8 text-center text-pencil">Loading…</div>;
 
 const NAV = [
@@ -44,7 +45,7 @@ export default function App() {
 
   return (
     <div className="min-h-full safe-top">
-      <div className="status-strip" aria-hidden />
+      <div className="status-strip print:hidden" aria-hidden />
       <Routes>
         <Route path="/" element={<Today />} />
         <Route path="/round" element={<RoundLog />} />
@@ -64,6 +65,14 @@ export default function App() {
             </Suspense>
           }
         />
+        <Route
+          path="/swing/:id/analysis/report"
+          element={
+            <Suspense fallback={loading}>
+              <SwingReport />
+            </Suspense>
+          }
+        />
         <Route path="/progress" element={<Progress />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/handicap" element={<Handicap />} />
@@ -74,7 +83,7 @@ export default function App() {
         <Route path="*" element={<Today />} />
       </Routes>
       {/* Notebook tabs along the bottom edge of the page; the open tab joins the page. */}
-      <nav aria-label="Main" className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t-[1.5px] border-ink bg-paper-deep">
+      <nav aria-label="Main" className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t-[1.5px] border-ink bg-paper-deep print:hidden">
         <ul className="mx-auto grid max-w-xl grid-cols-5 gap-1 px-1.5 pb-1.5">
           {NAV.map(({ to, label, Icon }) => (
             <li key={to}>

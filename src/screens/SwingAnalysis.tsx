@@ -11,7 +11,7 @@ import { whyNoDeepAnalysis } from '../domain/deepEligibility';
 import { BENCHMARK_NOTE, BENCHMARK_SOURCES, BENCHMARKS_RETRIEVED, benchmarkFor } from '../domain/deepBenchmarks';
 import { STEPS, type BallPrompt, type RunProgress } from '../ai/deepAnalysis/run';
 import { activeRunClipId, answerBall, cancelDeepRun, clearRunStatus, finishDeepRun, runStatus, startDeepRun, subscribe } from '../ai/deepAnalysis/runStore';
-import { Button, Card, H2, Label, Page, Pill } from '../components/ui';
+import { Button, Card, H2, Label, LinkButton, Page, Pill } from '../components/ui';
 import { IconTick } from '../components/icons';
 import { DeepTable } from '../components/DeepTable';
 import { TimingChart } from '../components/TimingChart';
@@ -244,6 +244,14 @@ function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profil
           ))}
         <ClaudeSteps analysis={analysis} swing={swing} bestNumber={best + 1} />
         {clip.id !== undefined && <FinishWhenOnline clip={{ ...clip, id: clip.id }} profile={profile} analysis={analysis} />}
+      </section>
+
+      {/* spec "User flow" 3.8: the report page has Save report as PDF; this opens it. */}
+      <section>
+        <LinkButton to={`/swing/${clip.id}/analysis/report`} variant="secondary" className="w-full flex-col gap-0!">
+          <span>Your player report</span>
+          <span className="text-sm font-normal normal-case tracking-normal">One A4 page to save as a PDF</span>
+        </LinkButton>
       </section>
 
       <Sources analysis={analysis} profile={profile} swingIndex={index} />

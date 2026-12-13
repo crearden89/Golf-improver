@@ -81,7 +81,8 @@ export function TimingChart({ backswingS, downswingS, theme = 'paper' }: { backs
           );
         })}
       </svg>
-      <div className="mt-2 flex gap-4 text-sm" style={{ color: c.muted }} aria-hidden>
+      {/* Sized from the text around it, so the legend shrinks with the report's smaller type. */}
+      <div className="mt-2 flex gap-4 text-[0.875em]" style={{ color: c.muted }} aria-hidden>
         <span className="inline-flex items-center gap-1.5">
           <i className="inline-block h-3 w-3 rounded-[2px]" style={{ background: c.back }} />
           Swing back

@@ -154,14 +154,39 @@ const fields = (v: unknown): Record<string, unknown> => (v && typeof v === 'obje
  * missing text. The problems are written for Claude, for the one retry. A passing reply comes back
  * as a clean copy holding only the fields the page shows.
  */
+/**
+ * The word limits the coach prompt gives Claude (COACH_SCHEMA in prompts.ts). The prompt gives no number
+ * for drill names and reps, so those two are ours. spec 12: the report is one A4 page, and the coaching
+ * only fits if it keeps near these.
+ */
+export const COACH_WORD_LIMITS = {
+  strongPoint: { title: 4, text: 25 },
+  mainFix: { title: 5, text: 50 },
+  drill: { name: 5, how: 25, reps: 8 },
+  howToCheck: 30,
+} as const;
+
+/**
+ * Up to a fifth over a limit is let through, so a reply a word or two long doesn't cost a second paid
+ * call. The report shrinks its coaching text to fit, down to a floor that this much text still fits at.
+ */
+const allowedWords = (limitWords: number): number => limitWords + Math.ceil(limitWords / 5);
+
+const wordCount = (s: string): number => s.trim().split(/\s+/).length;
+
 export function validateCoaching(result: unknown, checks: CheckResults): { ok: true; coaching: DeepCoaching } | { ok: false; problems: string[] } {
   if (!result || typeof result !== 'object') return { ok: false, problems: ['the reply is not an object'] };
   const r = result as Record<string, unknown>;
   const problems: string[] = [];
-  const text = (v: unknown, name: string): string => {
-    if (filled(v)) return v;
-    problems.push(`${name} is missing or empty`);
-    return '';
+  const L = COACH_WORD_LIMITS;
+  const text = (v: unknown, name: string, limitWords?: number): string => {
+    if (!filled(v)) {
+      problems.push(`${name} is missing or empty`);
+      return '';
+    }
+    const words = wordCount(v);
+    if (limitWords !== undefined && words > allowedWords(limitWords)) problems.push(`${name} is ${words} words long (${limitWords} at most)`);
+    return v;
   };
 
   const strong: DeepCoaching['strongPoints'] = [];
@@ -173,7 +198,11 @@ export function validateCoaching(result: unknown, checks: CheckResults): { ok: t
       const key = matchOf(CHECK_KEYS, p.checkKey);
       if (!key) problems.push(`strong point ${i + 1} has an unknown check (${String(p.checkKey)})`);
       else if (!checks[key]) problems.push(`strong point ${i + 1} (${key}) is on a check that did not pass`);
-      strong.push({ checkKey: key ?? CHECK_KEYS[0], title: text(p.title, `strongPoints[${i}].title`), text: text(p.text, `strongPoints[${i}].text`) });
+      strong.push({
+        checkKey: key ?? CHECK_KEYS[0],
+        title: text(p.title, `strongPoints[${i}].title`, L.strongPoint.title),
+        text: text(p.text, `strongPoints[${i}].text`, L.strongPoint.text),
+      });
       return key;
     });
     if (keys[0] && keys[0] === keys[1]) problems.push(`both strong points are on the same check (${keys[0]})`);
@@ -184,7 +213,7 @@ export function validateCoaching(result: unknown, checks: CheckResults): { ok: t
   if (!fixKey) problems.push(`the main fix has an unknown check (${String(f.checkKey)})`);
   else if (checks[fixKey]) problems.push(`the main fix (${fixKey}) is on a check that passed`);
   else if (benchmarkFor(fixKey).confidence === 'low') problems.push(`the main fix (${fixKey}) is a low-confidence check`);
-  const mainFix = { checkKey: fixKey ?? CHECK_KEYS[0], title: text(f.title, 'mainFix.title'), text: text(f.text, 'mainFix.text') };
+  const mainFix = { checkKey: fixKey ?? CHECK_KEYS[0], title: text(f.title, 'mainFix.title', L.mainFix.title), text: text(f.text, 'mainFix.text', L.mainFix.text) };
 
   const drills: DeepCoaching['drills'] = [];
   if (!Array.isArray(r.drills) || r.drills.length !== 3) {
@@ -194,11 +223,16 @@ export function validateCoaching(result: unknown, checks: CheckResults): { ok: t
       const d = fields(raw);
       const id = matchOf(LIBRARY_IDS, d.libraryDrillId);
       if (!id) problems.push(`drill ${i + 1} has an unknown library id (${String(d.libraryDrillId)})`);
-      drills.push({ name: text(d.name, `drills[${i}].name`), how: text(d.how, `drills[${i}].how`), reps: text(d.reps, `drills[${i}].reps`), libraryDrillId: id ?? 'none' });
+      drills.push({
+        name: text(d.name, `drills[${i}].name`, L.drill.name),
+        how: text(d.how, `drills[${i}].how`, L.drill.how),
+        reps: text(d.reps, `drills[${i}].reps`, L.drill.reps),
+        libraryDrillId: id ?? 'none',
+      });
     });
   }
 
-  const howToCheck = text(r.howToCheck, 'howToCheck');
+  const howToCheck = text(r.howToCheck, 'howToCheck', L.howToCheck);
   const s = fields(r.styleMatch);
   const player = text(s.player, 'styleMatch.player');
   let why = '';

@@ -58,6 +58,24 @@ summary::before {
 details[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { summary::before { transition: none; } }
 
+/*
+  spec 12: the player report prints as one A4 page, edge to edge, dark background included.
+  The screen's buttons and the tab bar don't print (print:hidden), and the sheet prints at full size.
+*/
+@media print {
+  @page { size: A4; margin: 0; }
+  html:has(.report-sheet), html:has(.report-sheet) body {
+    margin: 0;
+    padding: 0;
+    background: #141c17;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .report-screen { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+  .report-wrap { height: auto !important; margin: 0 !important; overflow: visible !important; border-radius: 0 !important; }
+  .report-scale { transform: none !important; }
+}
+
 /* Small printed capitals, like the labels on a scorecard. */
 @utility caps {
   font-family: var(--font-display);

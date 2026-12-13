@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CHECK_KEYS } from '../ai/deepAnalysis/prompts';
+import { CHECK_KEYS, COACH_SCHEMA } from '../ai/deepAnalysis/prompts';
 import type { DeepSwing } from './types';
-import { coachingBlocker, countPassed, formatValue, judgeChecks, rankSwings, roughNotes, ruleText, timingCaption, validateCoaching, whatsDifferent, type CheckValues } from './deepChecks';
+import { COACH_WORD_LIMITS, coachingBlocker, countPassed, formatValue, judgeChecks, rankSwings, roughNotes, ruleText, timingCaption, validateCoaching, whatsDifferent, type CheckValues } from './deepChecks';
 
 /** A swing that passes all nine checks; each test moves one value. */
 const allPass: CheckValues = {
@@ -184,6 +184,35 @@ describe('checking Claude’s coaching before it is shown (spec 10 and 13.3)', (
     expect(problems({ ...good, mainFix: { ...good.mainFix, text: 7 } })).toEqual(['mainFix.text is missing or empty']);
     expect(problems({ ...good, strongPoints: [good.strongPoints[0], { ...good.strongPoints[1], checkKey: 'grip' }] })).toEqual(['strong point 2 has an unknown check (grip)']);
     expect(problems({ ...good, styleMatch: { player: 'none' } })).toEqual(['styleMatch.why is missing']);
+  });
+
+  // spec 12: the report is one A4 page, so runaway text is sent back. A fifth over the limit is let through,
+  // so a reply a word or two long doesn't cost a second paid call.
+  it('sends back text more than a fifth over the prompt’s word limit, giving Claude the limit', () => {
+    const words = (n: number) => Array.from({ length: n }, () => 'swing').join(' ');
+    expect(problems({ ...good, mainFix: { ...good.mainFix, text: words(60) } })).toEqual([]);
+    expect(problems({ ...good, mainFix: { ...good.mainFix, text: words(61) } })).toEqual(['mainFix.text is 61 words long (50 at most)']);
+    expect(problems({ ...good, mainFix: { ...good.mainFix, title: words(7) } })).toEqual(['mainFix.title is 7 words long (5 at most)']);
+    expect(problems({ ...good, howToCheck: words(37) })).toEqual(['howToCheck is 37 words long (30 at most)']);
+    expect(problems({ ...good, strongPoints: [good.strongPoints[0], { ...good.strongPoints[1], text: words(31) }] })).toEqual(['strongPoints[1].text is 31 words long (25 at most)']);
+    expect(problems({ ...good, drills: [good.drills[0], good.drills[1], { ...good.drills[2], how: words(31), reps: words(11) }] })).toEqual([
+      'drills[2].how is 31 words long (25 at most)',
+      'drills[2].reps is 11 words long (8 at most)',
+    ]);
+  });
+
+  it('holds Claude to the same word limits its prompt gives it', () => {
+    const p = COACH_SCHEMA.properties;
+    const stated: [string, number][] = [
+      [p.strongPoints.items.properties.title.description, COACH_WORD_LIMITS.strongPoint.title],
+      [p.strongPoints.items.properties.text.description, COACH_WORD_LIMITS.strongPoint.text],
+      [p.mainFix.properties.title.description, COACH_WORD_LIMITS.mainFix.title],
+      [p.mainFix.properties.text.description, COACH_WORD_LIMITS.mainFix.text],
+      [p.drills.items.properties.how.description, COACH_WORD_LIMITS.drill.how],
+      [p.howToCheck.description, COACH_WORD_LIMITS.howToCheck],
+    ];
+    const spelt = ['zero', 'one', 'two', 'three', 'four', 'five'];
+    for (const [description, limit] of stated) expect(description).toMatch(new RegExp(`\\b(${limit}|${spelt[limit] ?? limit}) words`, 'i'));
   });
 
   it('says when no coaching can meet the rules, so Claude isn’t asked', () => {
