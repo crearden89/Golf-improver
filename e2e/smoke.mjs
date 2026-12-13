@@ -198,7 +198,12 @@ await page.getByText('Whole metres, from 10 to 350.').waitFor();
 await page.getByLabel('8-iron: carry in metres').fill('');
 await page.getByRole('button', { name: 'Done' }).click();
 await page.getByRole('heading', { name: 'Your book' }).waitFor();
-if (!(await page.getByRole('link', { name: /Your bag.*1 carry/ }).count())) fail('bag carry not saved');
+// The heading shows before Settings has read the bag back, so wait for the line to catch up.
+const bagSaved = await page
+  .getByRole('link', { name: /Your bag.*1 carry/ })
+  .waitFor({ timeout: 5000 })
+  .then(() => true, () => false);
+if (!bagSaved) fail('bag carry not saved');
 else ok('bag refuses a 9 m carry and saves the 7-iron at 135 m');
 
 // --- Log an 18-hole round where 3-putts are the big leak
