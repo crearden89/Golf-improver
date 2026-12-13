@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import type { DeepAnalysis, Profile, SwingClip } from '../domain/types';
+import type { DeepAnalysis, DeepSwing, Profile, SwingClip } from '../domain/types';
 import { checkValues } from '../domain/deepMetrics';
 import { rankSwings, roughNotes, whatsDifferent } from '../domain/deepChecks';
 import { whyNoDeepAnalysis } from '../domain/deepEligibility';
@@ -120,7 +120,7 @@ function Progress({ progress }: { progress: RunProgress }) {
         })}
       </ol>
       <p aria-live="polite" className="mt-2 min-h-6 font-display text-lg tabular-nums">
-        {progress.total ? `Frame ${progress.done ?? 0} of ${progress.total}` : ''}
+        {progress.total ? `Frame ${progress.done ?? 0} of ${progress.total}` : STEPS[current]?.claude ? 'Waiting for Claude…' : ''}
       </p>
       <p className="mt-1 text-sm text-pencil">Usually 30–90 seconds. Keep Circled open; your video stays on this phone.</p>
       <Button variant="secondary" className="mt-3 w-full" onClick={cancelDeepRun}>
@@ -232,15 +232,41 @@ function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profil
 
       <section>
         <H2>Club path and coaching</H2>
-        <p className="text-pencil">
-          {analysis.club.status === 'pending' || analysis.coach.status === 'pending'
-            ? 'Marking the club and writing your coaching use Claude. They haven’t run for this analysis yet.'
-            : 'Marking the club and writing your coaching are done.'}
-        </p>
+        <ClaudeSteps analysis={analysis} swing={swing} bestNumber={(ranks?.best ?? 0) + 1} />
       </section>
 
       <Sources analysis={analysis} profile={profile} swingIndex={index} />
     </>
+  );
+}
+
+/**
+ * spec "User flow" 2: what the two Claude steps have done. Claude marks the club on the best swing
+ * only (spec 6.9), so another swing points to it.
+ */
+function ClaudeSteps({ analysis, swing, bestNumber }: { analysis: DeepAnalysis; swing: DeepSwing; bestNumber: number }) {
+  const { club, coach } = analysis;
+  let clubLine = <p className="text-pencil">Marking the club uses Claude. It hasn’t run for this analysis yet.</p>;
+  if (club.status === 'done') {
+    clubLine = !swing.clubPath ? (
+      <p>Claude marked the club on your best swing, swing {bestNumber}. Pick it above to see the club’s path.</p>
+    ) : swing.clubPath.segments.length > 0 ? (
+      <p>Claude marked the club on this swing. Its path is the lime line in the coach player.</p>
+    ) : (
+      <p>Claude couldn’t see the club clearly enough to draw its path on this swing.</p>
+    );
+  } else if (club.message) {
+    clubLine = (
+      <p role="alert" className="text-mark">
+        Marking the club didn’t work: {club.message}
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-1.5">
+      {clubLine}
+      <p className="text-pencil">{coach.status === 'done' ? 'Your coaching is written.' : 'Writing your coaching uses Claude. It hasn’t run for this analysis yet.'}</p>
+    </div>
   );
 }
 

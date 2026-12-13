@@ -15,6 +15,7 @@ import { openVideoFrames, readAudio, type VideoFrames } from './video';
 import { blockMatch, grassLine, greyPatch, matPatchBox, type Box, type ImageLike, type Patch } from './camera';
 import { ballAtTap, colourTest, findFlightPoint, pickAddressBall, trackBall, type ColourTest } from './ball';
 import { fallbackMatBox, golferBox, keepMeasured, measureWindow, tapFrame, type ClipFacts, type FrameCapture, type WindowCapture } from './assemble';
+import { PENDING_STEP, markClub } from './claudeSteps';
 
 /** Raised whenever the measuring changes, so older results can be told apart. */
 export const PIPELINE_VERSION = 1;
@@ -50,13 +51,13 @@ export interface RunInput {
   clip: SwingClip & { id: number };
   heightCm: number;
   handedness: Handedness;
+  /** The Claude key from Settings, or null: the Claude steps then wait for Finish when online. */
+  apiKey: string | null;
   signal: AbortSignal;
   onProgress(p: RunProgress): void;
   /** spec 7: the ball wasn't found at address; the tap in frame pixels, or null when the golfer skips. */
   askForBall(prompt: BallPrompt): Promise<Pt | null>;
 }
-
-const PENDING = { status: 'pending', model: null, inputTokens: 0, outputTokens: 0 } as const;
 
 const mid = (a: Pt | undefined, b: Pt | undefined): Pt | null => (a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : null);
 const round1 = (p: Pt): Pt => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
@@ -162,22 +163,43 @@ export async function runDeepAnalysis(input: RunInput): Promise<DeepAnalysis> {
         else throw e;
       }
     }
-    const swings = keepMeasured(outcomes);
+    const measured = keepMeasured(outcomes);
 
-    // 4. Marking the club (Claude): not run yet, so the club path is pending (spec "User flow" 2).
+    // 4. Marking the club (Claude, spec 8): gridded stills of the best swing, never the video. The
+    // Claude code loads only now, like the AI coach review. With no key or no internet, or if Claude
+    // fails, the step is saved as pending and the phone's results are kept.
+    stopIfCancelled();
+    const marked = await markClub({
+      swings: measured,
+      apiKey: input.apiKey,
+      online: navigator.onLine,
+      locate: async (swing, apiKey) => {
+        onProgress({ step: 'club' });
+        const { locateClub } = await import('./clubLocator');
+        return locateClub({
+          apiKey,
+          video: v,
+          swing,
+          handedness: input.handedness,
+          signal,
+          onFrame: (done, total) => onProgress({ step: 'club', done, total }),
+          onSend: () => onProgress({ step: 'club' }),
+        });
+      },
+    });
     // 5. Comparing with pros: each swing's nine checks were judged as it was measured (spec 7).
-    onProgress({ step: 'compare', skipped: ['club'] });
-    // 6. Writing your report (Claude): pending, like step 4.
+    onProgress({ step: 'compare', skipped: marked.club.status === 'done' ? [] : ['club'] });
+    // 6. Writing your report (Claude): not run yet, so pending (spec "User flow" 2).
     return {
       clipId: clip.id,
       createdAt: new Date().toISOString(),
       pipelineVersion: PIPELINE_VERSION,
       inputs: { heightCm: input.heightCm, handedness: input.handedness, fps, frameSize: { width: W, height: H } },
-      swings,
+      swings: marked.swings,
       coaching: null,
-      club: { ...PENDING },
-      coach: { ...PENDING },
-      costCents: 0,
+      club: marked.club,
+      coach: { ...PENDING_STEP },
+      costCents: marked.costCents,
     };
   } catch (e) {
     if (e instanceof MeasureError) throw new ReviewError(e.message);

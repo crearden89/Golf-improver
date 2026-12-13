@@ -6,7 +6,7 @@ import type { RunInput } from './run';
 import { answerBall, cancelDeepRun, clearRunStatus, runStatus, startDeepRun, subscribe, type RunDeps } from './runStore';
 
 const clip = { id: 7, blob: new Blob(), kind: 'video', angle: 'downTheLine' } as RunInput['clip'];
-const input = { clip, heightCm: 183, handedness: 'left' as const };
+const input = { clip, heightCm: 175, handedness: 'left' as const };
 const analysis = { clipId: 7, swings: [] } as unknown as DeepAnalysis;
 
 /** A run the test steps through by hand: it reports progress, may ask for the ball, then ends. */
@@ -28,6 +28,7 @@ function manualRun() {
       saved.push(a);
       return 1;
     },
+    apiKey: async () => null,
   };
   return { deps, saved, input: () => seen, finish: (a: DeepAnalysis) => finish(a), fail: (e: unknown) => fail(e) };
 }
@@ -55,6 +56,19 @@ describe('running Deep analysis in the background (spec "User flow" 2)', () => {
     expect(runStatus(7)).toBeUndefined();
     expect(calls).toBeGreaterThanOrEqual(3);
     stop();
+  });
+
+  it('gives the run the Claude key saved on this phone, or none', async () => {
+    const m = manualRun();
+    startDeepRun(input, { ...m.deps, apiKey: async () => 'test-key' });
+    await tick();
+    expect(m.input().apiKey).toBe('test-key');
+    cancelDeepRun();
+    await tick();
+    const n = manualRun();
+    startDeepRun(input, n.deps);
+    await tick();
+    expect(n.input().apiKey).toBeNull();
   });
 
   it('runs one analysis at a time', async () => {

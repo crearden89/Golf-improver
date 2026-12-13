@@ -205,6 +205,8 @@ export interface ClaudeStep {
   model: string | null;
   inputTokens: number;
   outputTokens: number;
+  /** Why a pending step didn't finish, in the golfer's words (spec "Errors and edge cases": Claude errors). */
+  message?: string;
 }
 
 /** One clubhead mark from Claude (spec 8.3), kept so the path can be cleaned and checked again. */

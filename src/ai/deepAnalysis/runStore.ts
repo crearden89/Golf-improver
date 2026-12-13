@@ -18,12 +18,15 @@ export type RunStatus =
 export interface RunDeps {
   run(): Promise<(input: RunInput) => Promise<DeepAnalysis>>;
   save(analysis: DeepAnalysis): Promise<number>;
+  /** The Claude key saved in Settings, read when a run starts; it never leaves this phone except to Claude. */
+  apiKey(): Promise<string | null>;
 }
 
 // Loaded when a run starts, so the clip screen stays small (like the AI coach review's import).
 const DEFAULT_DEPS: RunDeps = {
   run: () => import('./run').then((m) => m.runDeepAnalysis),
   save: (a) => import('../../db/actions').then((m) => m.saveAnalysis(a)),
+  apiKey: () => import('../../db/db').then(async (m) => (await m.getSetting('anthropicApiKey')) ?? null),
 };
 
 const statuses = new Map<number, RunStatus>();
@@ -61,7 +64,7 @@ export function activeRunClipId(): number | null {
 }
 
 /** Start a run in the background; false when another is already running. It saves its result when done. */
-export function startDeepRun(input: Omit<RunInput, 'signal' | 'onProgress' | 'askForBall'>, deps: RunDeps = DEFAULT_DEPS): boolean {
+export function startDeepRun(input: Omit<RunInput, 'apiKey' | 'signal' | 'onProgress' | 'askForBall'>, deps: RunDeps = DEFAULT_DEPS): boolean {
   if (active) return false;
   const clipId = input.clip.id;
   const run: ActiveRun = { clipId, controller: new AbortController(), answer: null };
@@ -73,8 +76,11 @@ export function startDeepRun(input: Omit<RunInput, 'signal' | 'onProgress' | 'as
   void (async () => {
     try {
       const runDeepAnalysis = await deps.run();
+      // No key (or a settings read that fails) only means the Claude steps wait for Finish when online.
+      const apiKey = await deps.apiKey().catch(() => null);
       const analysis = await runDeepAnalysis({
         ...input,
+        apiKey,
         signal,
         onProgress: (p) => {
           progress = p;
