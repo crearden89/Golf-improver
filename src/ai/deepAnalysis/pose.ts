@@ -37,8 +37,11 @@ export interface PoseFrame {
 export interface PoseSource {
   /** Track one frame on its own (spec 3: IMAGE mode). Null when no golfer is found. */
   detect(frame: HTMLCanvasElement, timeS: number): Promise<PoseFrame | null>;
-  /** spec 5.1a: the top of the golfer's silhouette in frame pixels, for the upright frame only. */
-  silhouetteTopY(frame: HTMLCanvasElement, timeS: number): Promise<number | null>;
+  /**
+   * spec 5.1a: the top of the golfer's head in frame pixels, from the segmentation mask, for the
+   * upright frame only. headX is the ear midpoint's x.
+   */
+  silhouetteTopY(frame: HTMLCanvasElement, timeS: number, headX: number): Promise<number | null>;
   close(): void;
 }
 
@@ -48,7 +51,7 @@ export interface PoseSource {
  */
 interface PoseStub {
   detect(timeS: number, width: number, height: number): PoseFrame | null;
-  silhouetteTopY?(timeS: number, width: number, height: number): number | null;
+  silhouetteTopY?(timeS: number, width: number, height: number, headX: number): number | null;
 }
 declare global {
   interface Window {
@@ -57,6 +60,19 @@ declare global {
 }
 
 const ASSETS = `${import.meta.env.BASE_URL}mediapipe`;
+
+/**
+ * spec 5.1a: the crown is the first mask row (value over 0.5) in the columns within ±60 px (at 1920
+ * px tall) of the head, as the session's calib.py did, so a hand or club beside the head can't
+ * count as the top of it. Returns frame pixels; null when those columns are empty.
+ */
+export function maskTopRow(mask: Float32Array, maskW: number, maskH: number, frameW: number, frameH: number, headX: number): number | null {
+  const half = (60 * frameH) / 1920;
+  const x0 = Math.max(0, Math.floor(((headX - half) * maskW) / frameW));
+  const x1 = Math.min(maskW - 1, Math.ceil(((headX + half) * maskW) / frameW));
+  for (let y = 0; y < maskH; y++) for (let x = x0; x <= x1; x++) if (mask[y * maskW + x] > 0.5) return (y * frameH) / maskH;
+  return null;
+}
 
 function round1(x: number): number {
   return Math.round(x * 10) / 10;
@@ -67,7 +83,7 @@ export async function createPoseSource(): Promise<PoseSource> {
   if (stub) {
     return {
       detect: async (f, t) => stub.detect(t, f.width, f.height),
-      silhouetteTopY: async (f, t) => stub.silhouetteTopY?.(t, f.width, f.height) ?? null,
+      silhouetteTopY: async (f, t, headX) => stub.silhouetteTopY?.(t, f.width, f.height, headX) ?? null,
       close: () => {},
     };
   }
@@ -120,18 +136,14 @@ export async function createPoseSource(): Promise<PoseSource> {
       return { points, world };
     },
 
-    async silhouetteTopY(frame) {
+    async silhouetteTopY(frame, _timeS, headX) {
       await landmarker.setOptions({ outputSegmentationMasks: true });
       try {
         const r = await detectRaw(frame);
         const mask = r.segmentationMasks?.[0];
         if (!mask) return null;
         try {
-          const data = mask.getAsFloat32Array();
-          for (let y = 0; y < mask.height; y++) {
-            for (let x = 0; x < mask.width; x++) if (data[y * mask.width + x] > 0.5) return (y * frame.height) / mask.height;
-          }
-          return null;
+          return maskTopRow(mask.getAsFloat32Array(), mask.width, mask.height, frame.width, frame.height, headX);
         } finally {
           mask.close();
         }

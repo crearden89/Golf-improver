@@ -57,12 +57,19 @@ export interface SwingTrack {
   cameraRollRad: number[];
   /** Camera shake per frame (spec 4), pixels, relative to address. */
   cameraShiftPx: Pt[];
-  /** spec 5.5: the ball's last frame on the mat and the first frame it is gone for good, in clip seconds. */
-  ballLastOnMatTime: number;
-  ballFirstGoneTime: number;
-  /** The strike sound's peak, in clip seconds, when the audio could be read. */
+  /**
+   * spec 5.5: the ball's last frame on the mat and the first frame it is gone for good, in clip
+   * seconds; null when the ball wasn't found or never left.
+   */
+  ballLastOnMatTime: number | null;
+  ballFirstGoneTime: number | null;
+  /** The strike sound's peak near impact, in clip seconds; null or missing when there was none. */
   audioPeakTime?: number | null;
 }
+
+/** Where the impact time came from (spec 5.5 and "Errors"). Only the ball gives normal confidence. */
+export type ImpactSource = 'ball' | 'audio' | 'pose';
+export type Confidence = 'normal' | 'low';
 
 export interface SwingMeasures {
   pxPerCm: number;
@@ -79,6 +86,8 @@ export interface SwingMeasures {
   };
   /** Clip frame numbers. */
   frames: { takeaway: number; top: number; downswingStart: number; impact: number; finish: number };
+  impactSource: ImpactSource;
+  impactConfidence: Confidence;
   backswingS: number;
   pauseS: number;
   downswingS: number;
@@ -102,6 +111,8 @@ export interface SwingResult extends SwingMeasures {
 
 /** A problem with the clip itself, in words the golfer can act on. */
 export class MeasureError extends Error {}
+
+const WHOLE_BODY = 'We couldn’t see your whole body. Film with your head to your feet in the frame.';
 
 const DEG = 180 / Math.PI;
 
@@ -138,7 +149,7 @@ function roundHalfEven(x: number): number {
 /** Fill frames with no pose by straight lines between their neighbours; the ends repeat (rulings, spec 3). */
 export function fillGaps<T extends number[]>(series: (T | null)[]): T[] {
   const known = series.flatMap((p, i) => (p ? [i] : []));
-  if (known.length === 0) throw new MeasureError('We couldn’t see your whole body. Film with your head to your feet in the frame.');
+  if (known.length === 0) throw new MeasureError(WHOLE_BODY);
   return series.map((p, i) => {
     if (p) return p;
     const after = known.find((k) => k > i);
@@ -170,8 +181,12 @@ const firstFrom = (from: number, n: number, test: (i: number) => boolean) => {
   return from;
 };
 
-/** Measure one swing (spec 5–6). Throws MeasureError for a clip it can't measure. */
-export function measureSwing(t: SwingTrack): SwingMeasures {
+const SLOW_MOTION =
+  'This looks like a slow-motion clip. Deep analysis needs normal speed. Film at normal speed and try again.';
+const NO_SWING = 'We couldn’t find a swing in this clip.';
+
+/** The levelled series, address and takeaway that every later step starts from (spec 3–5.4). */
+function prepare(t: SwingTrack) {
   const { fps, frameWidth: W, frameHeight: H } = t;
   const start = t.startFrame ?? 0;
   const N = t.cameraRollRad.length;
@@ -200,8 +215,9 @@ export function measureSwing(t: SwingTrack): SwingMeasures {
   const pxPerCm = t.heightPxAtAddress / t.heightCm;
 
   // spec 2 and 5.3: the hands go above the shoulder line (+50 px at 1920 px tall).
-  const iUp = range(0, N).find((i) => hands[i][1] < shoulders[i][1] + (50 * H) / 1920);
-  if (iUp === undefined) throw new MeasureError('We couldn’t find a swing in this clip.');
+  const isUp = (i: number) => hands[i][1] < shoulders[i][1] + (50 * H) / 1920;
+  const iUp = range(0, N).find(isUp);
+  if (iUp === undefined) throw new MeasureError(NO_SWING);
   // spec 5.3: address = the 0.5 s before the hands start moving; 9-frame mean speed, as jitter is 0.3–0.7 cm/frame.
   const speed = [0, ...range(1, N).map((i) => norm(hands[i][0] - hands[i - 1][0], hands[i][1] - hands[i - 1][1]) / pxPerCm)];
   const speed9 = centredMean(speed, 9);
@@ -214,11 +230,71 @@ export function measureSwing(t: SwingTrack): SwingMeasures {
   let iTa = firstFrom(i, N, (k) => disp[k] > 5.0);
   while (iTa > i && disp[iTa - 1] < disp[iTa] && disp[iTa - 1] > 1.3) iTa--;
 
-  // spec 5.5: impact from the ball: midpoint of its last frame on the mat and the first frame it's gone for good.
-  const tImp = (t.ballLastOnMatTime + t.ballFirstGoneTime) / 2;
-  const iImp = roundHalfEven(t.ballLastOnMatTime * fps) - start; // last frame with the ball on the mat
-  if (iImp <= iTa || iImp >= N) throw new MeasureError('We couldn’t find a swing in this clip.');
-  const audioGap = t.audioPeakTime == null ? null : Math.abs(t.audioPeakTime - tImp);
+  const clipS = (k: number) => (start + k) / fps;
+  return { fps, start, N, L, hands, shoulders, hips, head, pxPerCm, isUp, iUp, A, disp, iTa, clipS };
+}
+
+/**
+ * Impact from the body alone (ruling: the spec covers the ball and the sound only). Through impact
+ * the hands drop below the shoulder line between the top and the finish; impact is where, in that
+ * stretch, they pass closest to their address position. A dip shorter than 0.1 s at the top is
+ * tracking noise, not the downswing.
+ */
+function poseImpactIndex(p: ReturnType<typeof prepare>): number {
+  const minFrames = Math.max(3, Math.round(0.1 * p.fps));
+  let k = p.iUp;
+  while (k < p.N) {
+    while (k < p.N && p.isUp(k)) k++;
+    const down = k;
+    while (k < p.N && !p.isUp(k)) k++;
+    if (k - down >= minFrames) return argMin(range(down, k), (j) => p.disp[j]);
+  }
+  throw new MeasureError(NO_SWING);
+}
+
+/** The body's impact time in clip seconds: the centre of the ±0.3 s search for the strike sound when the ball wasn't found. */
+export function poseImpactTime(t: SwingTrack): number {
+  const p = prepare(t);
+  return p.clipS(poseImpactIndex(p));
+}
+
+/** spec 5.3: the address window's clip frames, judged with the track's current scale. */
+export function addressFrames(t: SwingTrack): number[] {
+  const p = prepare(t);
+  return p.A.map((k) => p.start + k);
+}
+
+/** Measure one swing (spec 5–6). Throws MeasureError for a clip it can't measure. */
+export function measureSwing(t: SwingTrack): SwingMeasures {
+  const p = prepare(t);
+  const { fps, start, N, L, hands, shoulders, hips, head, pxPerCm, A, iTa, clipS } = p;
+
+  // spec 5.5 and "Errors": impact comes from the ball when it was followed off the mat (the
+  // midpoint of its last frame on the mat and the first frame it's gone for good); failing that,
+  // from the strike sound alone; failing that, from the body. Only the ball gives normal confidence,
+  // and only when any sound agrees within 0.1 s.
+  let tImp: number;
+  let iImp: number;
+  let impactSource: ImpactSource;
+  let audioGap: number | null = null;
+  if (t.ballLastOnMatTime != null && t.ballFirstGoneTime != null) {
+    impactSource = 'ball';
+    tImp = (t.ballLastOnMatTime + t.ballFirstGoneTime) / 2;
+    iImp = roundHalfEven(t.ballLastOnMatTime * fps) - start; // last frame with the ball on the mat
+    audioGap = t.audioPeakTime == null ? null : Math.abs(t.audioPeakTime - tImp);
+  } else if (t.audioPeakTime != null) {
+    impactSource = 'audio';
+    tImp = t.audioPeakTime;
+    iImp = Math.floor(t.audioPeakTime * fps + 1e-9) - start; // the frame the strike happens in
+  } else {
+    impactSource = 'pose';
+    iImp = poseImpactIndex(p);
+    tImp = clipS(iImp);
+  }
+  const impactConfidence: Confidence = impactSource === 'ball' && (audioGap === null || audioGap <= 0.1) ? 'normal' : 'low';
+  if (iImp <= iTa || iImp >= N) throw new MeasureError(NO_SWING);
+  // spec 5.5: a real-time swing takes about 3 s from takeaway to impact; slow motion stretches it.
+  if (tImp - clipS(iTa) > 5) throw new MeasureError(SLOW_MOTION);
 
   // spec 5.6–5.8: top = hands highest; downswing start = hands 2.5 cm below the top, walked back; finish.
   const iTop = argMin(range(iTa, iImp), (k) => hands[k][1]);
@@ -268,7 +344,6 @@ export function measureSwing(t: SwingTrack): SwingMeasures {
   const hipTurnBackDeg = Math.max(...range(iTa, iTop + 1).map((k) => dir * yawRel[k]));
   const hipsOpenAtImpactDeg = -dir * yawRel[iImp];
 
-  const clipS = (k: number) => (start + k) / fps;
   const backswingS = (iTop - iTa) / fps;
   const downswingS = tImp - clipS(iDs);
   return {
@@ -283,6 +358,8 @@ export function measureSwing(t: SwingTrack): SwingMeasures {
       audioImpactGap: audioGap,
     },
     frames: { takeaway: start + iTa, top: start + iTop, downswingStart: start + iDs, impact: start + iImp, finish: start + iFin },
+    impactSource,
+    impactConfidence,
     backswingS,
     pauseS: (iDs - iTop) / fps,
     downswingS,
@@ -319,23 +396,24 @@ export interface SwingWindow {
 /**
  * spec 2: each block of "hands up" frames in the coarse pass is one swing, tracked from 2.5 s
  * before its first up frame to 2.0 s after its last. Hands are up above the shoulder line + 50 px
- * (at 1920 px tall). A block of fewer than 3 samples is a tracking glitch, and one sample with no
- * pose inside a block doesn't split it (rulings: the spec doesn't cover noise).
+ * (at 1920 px tall).
+ *
+ * Rulings (the spec doesn't cover these):
+ * - One swing makes two blocks: the hands are up at the top, drop below the line through impact,
+ *   and are up again in the finish (0.8 s apart in the golden clip). Blocks less than 1.5 s apart
+ *   are one swing; two real swings are always further apart, because the golfer has to set up again.
+ * - A swing with fewer than 3 up samples is a tracking glitch.
+ * - One sample with no pose inside a block doesn't split it.
  */
+const SAME_SWING_GAP_S = 1.5;
+
 export function findSwingWindows(samples: CoarseSample[], fps: number, frameHeight: number, frameCount: number): SwingWindow[] {
   const margin = (50 * frameHeight) / 1920;
-  const windows: SwingWindow[] = [];
+  const blocks: { first: number; last: number; count: number }[] = [];
   let block: { first: number; last: number; count: number } | null = null;
   let missing = 0;
   const close = () => {
-    if (block && block.count >= 3) {
-      windows.push({
-        firstUpFrame: block.first,
-        lastUpFrame: block.last,
-        startFrame: Math.max(0, block.first - Math.round(2.5 * fps)),
-        endFrame: Math.min(frameCount - 1, block.last + Math.round(2.0 * fps)),
-      });
-    }
+    if (block) blocks.push(block);
     block = null;
     missing = 0;
   };
@@ -353,7 +431,23 @@ export function findSwingWindows(samples: CoarseSample[], fps: number, frameHeig
     } else close();
   }
   close();
-  return windows;
+
+  const swings: { first: number; last: number; count: number }[] = [];
+  for (const b of blocks) {
+    const prev = swings.at(-1);
+    if (prev && (b.first - prev.last) / fps < SAME_SWING_GAP_S) {
+      prev.last = b.last;
+      prev.count += b.count;
+    } else swings.push({ ...b });
+  }
+  return swings
+    .filter((b) => b.count >= 3)
+    .map((b) => ({
+      firstUpFrame: b.first,
+      lastUpFrame: b.last,
+      startFrame: Math.max(0, b.first - Math.round(2.5 * fps)),
+      endFrame: Math.min(frameCount - 1, b.last + Math.round(2.0 * fps)),
+    }));
 }
 
 /** Every frame the fine pass must track, once, in order (spec 3). */
@@ -366,6 +460,105 @@ export function fineFrames(windows: SwingWindow[]): number[] {
 /** spec "Errors": no pose in more than 20% of a swing's frames means the body wasn't in the picture. */
 export function tooManyMissing(series: unknown[]): boolean {
   return series.filter((p) => p === null).length > 0.2 * series.length;
+}
+
+/** spec 5.1b: MediaPipe's thigh and shin lengths as shares of standing height, measured on an upright golfer. */
+const THIGH_SHARE = 0.191;
+const SHIN_SHARE = 0.2;
+
+const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const midpoint = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+/**
+ * spec 5.1b: height in pixels from the legs: each thigh ÷ 0.191 and each shin ÷ 0.200, averaged over
+ * both legs and the given clip frames. On the golden swing this gives 1127 px, against 1132 px from
+ * the upright method.
+ */
+export function legsHeightPx(landmarks: SwingTrack['landmarks'], frames: number[], startFrame = 0): number {
+  const thighs: number[] = [];
+  const shins: number[] = [];
+  for (const f of frames) {
+    const i = f - startFrame;
+    for (const s of ['left', 'right'] as const) {
+      const hip = landmarks[`${s}_hip`]?.[i];
+      const knee = landmarks[`${s}_knee`]?.[i];
+      const ankle = landmarks[`${s}_ankle`]?.[i];
+      if (hip && knee) thighs.push(dist(hip, knee));
+      if (knee && ankle) shins.push(dist(knee, ankle));
+    }
+  }
+  if (thighs.length === 0 || shins.length === 0) throw new MeasureError(WHOLE_BODY);
+  return (mean(thighs) / THIGH_SHARE + mean(shins) / SHIN_SHARE) / 2;
+}
+
+/**
+ * spec 5.1a: carry the upright height back to the address depth. The ratio of how far the feet sit
+ * below the grass line at address and when upright is the ratio of the two distances from the phone.
+ */
+export function uprightHeightAtAddress(
+  heightUpPx: number,
+  address: { feetY: number; horizonY: number },
+  upright: { feetY: number; horizonY: number },
+): number {
+  return (heightUpPx * (address.feetY - address.horizonY)) / (upright.feetY - upright.horizonY);
+}
+
+/** spec 5.1: the upright height when there is one; if the legs differ from it by more than 8%, the mean of the two, marked low. */
+export function combineScale(uprightPx: number | null, legsPx: number): { heightPx: number; confidence: Confidence; method: 'upright' | 'legs' | 'both' } {
+  if (uprightPx === null) return { heightPx: legsPx, confidence: 'normal', method: 'legs' };
+  if (Math.abs(uprightPx - legsPx) / uprightPx > 0.08) return { heightPx: (uprightPx + legsPx) / 2, confidence: 'low', method: 'both' };
+  return { heightPx: uprightPx, confidence: 'normal', method: 'upright' };
+}
+
+/** 180° − the hip–knee–ankle angle: 0 for a straight leg. */
+function bendDeg(hip: Pt, knee: Pt, ankle: Pt): number {
+  const a: Pt = [hip[0] - knee[0], hip[1] - knee[1]];
+  const b: Pt = [ankle[0] - knee[0], ankle[1] - knee[1]];
+  const cos = (a[0] * b[0] + a[1] * b[1]) / norm(a[0], a[1]) / norm(b[0], b[1]);
+  return 180 - Math.acos(Math.min(1, Math.max(-1, cos))) * DEG;
+}
+
+/**
+ * spec 5.1a: a frame after the finish where the golfer stands straight and still: both knees within
+ * 15° of straight, still for 0.5 s (hips and head within 15 px, at 1920 px tall, of where they
+ * started). Ruling: the hands must also be below the shoulders. At the finish the knees are already
+ * straight and the hands are up by the head, where they would spoil the top of the mask. Returns the
+ * series index in the middle of the first such half-second, or null.
+ */
+export function findUprightFrame(landmarks: SwingTrack['landmarks'], fromIndex: number, fps: number, frameHeight: number): number | null {
+  const at = (j: Joint2D, i: number) => landmarks[j]?.[i] ?? null;
+  const pair = (a: Joint2D, b: Joint2D, i: number) => {
+    const p = at(a, i);
+    const q = at(b, i);
+    return p && q ? midpoint(p, q) : null;
+  };
+  const upright = (i: number) => {
+    for (const s of ['left', 'right'] as const) {
+      const hip = at(`${s}_hip`, i);
+      const knee = at(`${s}_knee`, i);
+      const ankle = at(`${s}_ankle`, i);
+      if (!hip || !knee || !ankle || bendDeg(hip, knee, ankle) > 15) return false;
+    }
+    const hands = pair('left_wrist', 'right_wrist', i);
+    const shoulders = pair('left_shoulder', 'right_shoulder', i);
+    return !!hands && !!shoulders && hands[1] > shoulders[1];
+  };
+  const run = Math.round(0.5 * fps);
+  const tol = (15 * frameHeight) / 1920;
+  const length = landmarks.left_hip?.length ?? 0;
+  for (let first = Math.max(0, fromIndex); first + run <= length; first++) {
+    const hips0 = pair('left_hip', 'right_hip', first);
+    const head0 = pair('left_ear', 'right_ear', first);
+    if (!hips0 || !head0) continue;
+    let still = true;
+    for (let i = first; i < first + run && still; i++) {
+      const hips = pair('left_hip', 'right_hip', i);
+      const head = pair('left_ear', 'right_ear', i);
+      still = upright(i) && !!hips && !!head && dist(hips, hips0) <= tol && dist(head, head0) <= tol;
+    }
+    if (still) return first + Math.floor(run / 2);
+  }
+  return null;
 }
 
 /** The number each check judges (spec 7), from the measures. */

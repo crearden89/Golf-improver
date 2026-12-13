@@ -128,3 +128,49 @@ export async function openVideoFrames(blob: Blob): Promise<VideoFrames> {
     throw e;
   }
 }
+
+/**
+ * spec 5.5: the strike sound. RMS in 10 ms windows; the middle of the loudest window whose middle
+ * lies between fromS and toS. A peak only counts when it is at least 3 times the typical window in
+ * that range (ruling: the spec doesn't say; without it, a swing with no strike would still "find"
+ * the loudest bit of hiss). Null when nothing stands out.
+ */
+export function rmsPeakTime(samples: Float32Array, sampleRate: number, fromS: number, toS: number, windowS = 0.01): number | null {
+  const n = Math.round(windowS * sampleRate);
+  if (n <= 0) return null;
+  const windows: { t: number; rms: number }[] = [];
+  for (let k = Math.max(0, Math.floor(fromS / windowS - 0.5)); ; k++) {
+    const t = (k + 0.5) * windowS;
+    const i0 = k * n;
+    if (t > toS || i0 >= samples.length) break;
+    if (t < fromS) continue;
+    const i1 = Math.min(samples.length, i0 + n);
+    let sum = 0;
+    for (let i = i0; i < i1; i++) sum += samples[i] * samples[i];
+    windows.push({ t, rms: Math.sqrt(sum / (i1 - i0)) });
+  }
+  if (windows.length === 0) return null;
+  const peak = windows.reduce((a, b) => (b.rms > a.rms ? b : a));
+  const typical = windows.map((w) => w.rms).sort((a, b) => a - b)[Math.floor(windows.length / 2)];
+  return peak.rms > 0 && peak.rms >= 3 * typical ? peak.t : null;
+}
+
+/** spec 5.5: the clip's sound as one channel, or null when it has none the browser can read. */
+export async function readAudio(blob: Blob): Promise<{ samples: Float32Array; sampleRate: number } | null> {
+  const Offline =
+    window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+  if (!Offline) return null;
+  try {
+    // An offline context decodes without playing anything, so it needs no tap to start.
+    const ctx = new Offline(1, 1, 44100);
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const samples = new Float32Array(buf.length);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const ch = buf.getChannelData(c);
+      for (let i = 0; i < ch.length; i++) samples[i] += ch[i] / buf.numberOfChannels;
+    }
+    return { samples, sampleRate: buf.sampleRate };
+  } catch {
+    return null; // no sound track (like the test clip), or a format the browser can't decode
+  }
+}

@@ -2,7 +2,24 @@ import { describe, expect, it } from 'vitest';
 // Tests may read the golden files; the app never imports from docs/ (spec 13.1).
 import landmarksRaw from '../../docs/deep-analysis/golden/cam-2026-12-13.landmarks.json?raw';
 import expectedRaw from '../../docs/deep-analysis/golden/cam-2026-12-13.expected.json?raw';
-import { analyseSwing, centredMean, fineFrames, findSwingWindows, tooManyMissing, unwrapRad, type Pt, type SwingTrack } from './deepMetrics';
+import {
+  addressFrames,
+  analyseSwing,
+  centredMean,
+  combineScale,
+  fineFrames,
+  findSwingWindows,
+  findUprightFrame,
+  legsHeightPx,
+  measureSwing,
+  poseImpactTime,
+  tooManyMissing,
+  unwrapRad,
+  uprightHeightAtAddress,
+  type Joint2D,
+  type Pt,
+  type SwingTrack,
+} from './deepMetrics';
 
 const track = JSON.parse(landmarksRaw) as SwingTrack;
 const golden = JSON.parse(expectedRaw) as { expected: Record<string, unknown>; tolerance: Record<string, number> };
@@ -94,6 +111,26 @@ describe('finding the swing (spec 2)', () => {
       [210, 240],
     ]);
   });
+  it('keeps one swing whole when the hands drop below the shoulder line through impact', () => {
+    // Up at the top (90–120), down through impact for 0.7 s, up again in the finish (144–180).
+    const s = coarse(90, 180).map((x) => (x.frame > 120 && x.frame < 144 ? { ...x, hands: [500, 1100] as Pt } : x));
+    expect(findSwingWindows(s, 30, 1920, 300).map((w) => [w.firstUpFrame, w.lastUpFrame])).toEqual([[90, 180]]);
+  });
+  it('finds the golden swing as one swing from address to finish', () => {
+    const mid = (a: Pt | null | undefined, b: Pt | null | undefined): Pt | null => (a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : null);
+    const L = track.landmarks;
+    const n = L.left_wrist!.length;
+    const samples = Array.from({ length: Math.ceil(n / 3) }, (_, k) => ({
+      frame: k * 3,
+      hands: mid(L.left_wrist![k * 3], L.right_wrist![k * 3]),
+      shoulders: mid(L.left_shoulder![k * 3], L.right_shoulder![k * 3]),
+    }));
+    const windows = findSwingWindows(samples, track.fps, track.frameHeight, n);
+    expect(windows).toHaveLength(1);
+    // Address (9.8 s, frame 294) to finish (15.233 s, frame 457) sit inside the one window.
+    expect(windows[0].startFrame).toBeLessThanOrEqual(294);
+    expect(windows[0].endFrame).toBeGreaterThanOrEqual(457);
+  });
   it('ignores a one-frame glitch and bridges one frame with no pose', () => {
     const w = findSwingWindows(coarse(120, 180, { glitch: [30], gap: [150] }), 30, 1920, 300);
     expect(w.map((x) => [x.firstUpFrame, x.lastUpFrame])).toEqual([[120, 180]]);
@@ -109,5 +146,76 @@ describe('finding the swing (spec 2)', () => {
   it('flags a window where more than 20% of frames have no pose', () => {
     expect(tooManyMissing([[1, 1], null, [1, 1], [1, 1], [1, 1]])).toBe(false); // exactly 20%
     expect(tooManyMissing([[1, 1], null, null, [1, 1], [1, 1]])).toBe(true);
+  });
+});
+
+describe('scale (spec 5.1)', () => {
+  const golden = (frame: number) => frame; // the golden series start at clip frame 0
+  it('finds the address window the same way the measurement does', () => {
+    const A = addressFrames(track);
+    expect(A).toHaveLength(15);
+    expect(A[0]).toBe(golden(294)); // 9.8 s
+    expect(A[14]).toBe(golden(308)); // 10.267 s
+  });
+  it('measures height from the legs at address: thigh ÷ 0.191 and shin ÷ 0.200, both legs', () => {
+    // The session's leg method gave 1125 px, within 1% of the upright method's 1132.4 px.
+    const px = legsHeightPx(track.landmarks, addressFrames(track));
+    expect(Math.abs(px - 1132.4) / 1132.4).toBeLessThan(0.01);
+  });
+  it('carries the upright height back to the address depth', () => {
+    // Session: 968 px upright; feet 708.9 px below the grass line at address against 606 px upright.
+    expect(uprightHeightAtAddress(968, { feetY: 1546.5, horizonY: 837.6 }, { feetY: 1404, horizonY: 798 })).toBeCloseTo(1132.4, 1);
+  });
+  it('uses the upright height unless the legs disagree by more than 8%, then the mean, marked low', () => {
+    expect(combineScale(1132.4, 1127.4)).toEqual({ heightPx: 1132.4, confidence: 'normal', method: 'upright' });
+    expect(combineScale(1000, 1080)).toEqual({ heightPx: 1000, confidence: 'normal', method: 'upright' }); // exactly 8%
+    expect(combineScale(1000, 1081)).toEqual({ heightPx: 1040.5, confidence: 'low', method: 'both' });
+    expect(combineScale(null, 1127.4)).toEqual({ heightPx: 1127.4, confidence: 'normal', method: 'legs' });
+  });
+  it('finds a still, upright frame after the finish with the hands down', () => {
+    // The session measured the upright golfer between 16.8 and 17.8 s (frames 504–534).
+    const f = findUprightFrame(track.landmarks, 457, 30, 1920)!;
+    expect(f).toBeGreaterThanOrEqual(504);
+    expect(f).toBeLessThanOrEqual(534);
+  });
+  it('finds no upright frame when the golfer never stands still', () => {
+    // Drift the whole body 2 px a frame after the finish: 28 px in half a second.
+    const moving = Object.fromEntries(
+      Object.entries(track.landmarks).map(([j, s]) => [j, s!.map((p, i) => (p && i > 457 ? ([p[0] + 2 * (i - 457), p[1]] as Pt) : p))]),
+    ) as Partial<Record<Joint2D, (Pt | null)[]>>;
+    expect(findUprightFrame(moving, 457, 30, 1920)).toBeNull();
+  });
+});
+
+describe('impact without the ball (spec 5.5 and "Errors")', () => {
+  it('comes from the ball when it was followed off the mat', () => {
+    const m = measureSwing(track);
+    expect(m.impactSource).toBe('ball');
+    expect(m.impactConfidence).toBe('normal'); // the sound was 0.015 s away
+  });
+  it('is marked low when the sound is more than 0.1 s from the ball', () => {
+    expect(measureSwing({ ...track, audioPeakTime: 13.9 }).impactConfidence).toBe('low');
+  });
+  it('uses the strike sound alone when the ball was never found, marked low', () => {
+    const m = measureSwing({ ...track, ballLastOnMatTime: null, ballFirstGoneTime: null });
+    expect(m.impactSource).toBe('audio');
+    expect(m.impactConfidence).toBe('low');
+    expect(m.times.impact).toBeCloseTo(13.765, 9);
+    expect(m.frames.impact).toBe(412); // the frame the strike happens in
+    expect(m.times.audioImpactGap).toBeNull();
+  });
+  it('falls back to the hands passing back through their address position, marked low', () => {
+    const m = measureSwing({ ...track, ballLastOnMatTime: null, ballFirstGoneTime: null, audioPeakTime: null });
+    expect(m.impactSource).toBe('pose');
+    expect(m.impactConfidence).toBe('low');
+    expect(Math.abs(m.times.impact - 13.75)).toBeLessThanOrEqual(0.07);
+  });
+  it('gives the pose estimate on its own, to centre the search for the strike sound', () => {
+    expect(Math.abs(poseImpactTime(track) - 13.75)).toBeLessThanOrEqual(0.07);
+  });
+  it('stops on a clip that looks like slow motion: takeaway to impact over 5 s', () => {
+    // The golden swing read at 10 fps: the same frames, three times as long.
+    const slow = { ...track, fps: 10, ballLastOnMatTime: track.ballLastOnMatTime! * 3, ballFirstGoneTime: track.ballFirstGoneTime! * 3, audioPeakTime: null };
+    expect(() => measureSwing(slow)).toThrow('This looks like a slow-motion clip. Deep analysis needs normal speed. Film at normal speed and try again.');
   });
 });
