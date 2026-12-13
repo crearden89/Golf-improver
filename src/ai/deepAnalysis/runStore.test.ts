@@ -126,6 +126,32 @@ describe('running Deep analysis in the background (spec "User flow" 2)', () => {
     // Free for the next run.
     expect(startDeepRun(input, manualRun().deps)).toBe(true);
   });
+
+  it('stops on Cancel even when the run is stuck waiting on the video, and never saves what it returns later', async () => {
+    let late!: (a: DeepAnalysis) => void;
+    const saved: DeepAnalysis[] = [];
+    const deps: RunDeps = {
+      ...manualRun().deps,
+      // A seek that never settles: this run doesn't hear Cancel.
+      run: async () => () =>
+        new Promise<DeepAnalysis>((res) => {
+          late = res;
+        }),
+      save: async (a) => {
+        saved.push(a);
+        return 1;
+      },
+    };
+    startDeepRun(input, deps);
+    await tick();
+    cancelDeepRun();
+    await tick();
+    expect(runStatus(7)).toBeUndefined();
+    expect(startDeepRun(input, manualRun().deps)).toBe(true);
+    late(analysis);
+    await tick();
+    expect(saved).toEqual([]);
+  });
 });
 
 describe('Finish when online (spec "User flow" 2)', () => {

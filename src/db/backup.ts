@@ -1,4 +1,5 @@
 import { APP_NAME } from '../brand';
+import type { DeepAnalysis } from '../domain/types';
 import { db } from './db';
 
 export const BACKUP_VERSION = 3;
@@ -52,6 +53,10 @@ export async function importBackup(text: string): Promise<void> {
     throw new Error(NOT_A_BACKUP);
   }
   if (data?.app !== BACKUP_APP) throw new Error(NOT_A_BACKUP);
+  // Backups hold no videos, so a deep analysis comes back only for a swing still on this phone: on a
+  // new or wiped phone clip numbers start again at 1, and a restored analysis would turn up on the
+  // next swing filmed there.
+  const clipsHere = new Set(await db.clips.toCollection().primaryKeys());
   await db.transaction('rw', [db.profile, db.courses, db.rounds, db.plans, db.practice, db.reviews, db.settings, db.scores, db.analyses], async () => {
     await Promise.all([
       db.profile.clear(),
@@ -71,7 +76,7 @@ export async function importBackup(text: string): Promise<void> {
     await db.reviews.bulkPut(data.reviews ?? []);
     // Version 1 backups have no past scores; versions 1–2 have no deep analyses.
     await db.scores.bulkPut(data.scores ?? []);
-    await db.analyses.bulkPut(data.analyses ?? []);
+    await db.analyses.bulkPut(((data.analyses ?? []) as { clipId: number }[]).filter((a) => clipsHere.has(a.clipId)) as DeepAnalysis[]);
     for (const s of data.settings ?? []) if (!SECRET_KEYS.has(s.key)) await db.settings.put(s);
   });
 }

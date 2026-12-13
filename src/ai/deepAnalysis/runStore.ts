@@ -86,7 +86,15 @@ function startJob(clipId: number, first: RunProgress, deps: RunDeps, work: (ctx:
     try {
       // No key (or a settings read that fails) only means the Claude steps wait for Finish when online.
       const apiKey = await deps.apiKey().catch(() => null);
-      const analysis = await work({
+      // spec "Cost and time": Cancel always stops the run, even one stuck waiting on the video (a seek
+      // that never settles would otherwise hold the screen and every later run). What such a run
+      // returns after that is dropped, never saved.
+      const cancelled = new Promise<never>((_, reject) => {
+        const stop = () => reject(new DOMException('Cancelled', 'AbortError'));
+        if (signal.aborted) stop();
+        else signal.addEventListener('abort', stop, { once: true });
+      });
+      const working = work({
         apiKey,
         signal,
         onProgress: (p) => {
@@ -104,6 +112,7 @@ function startJob(clipId: number, first: RunProgress, deps: RunDeps, work: (ctx:
             set(clipId, { kind: 'ball', progress, prompt });
           }),
       });
+      const analysis = await Promise.race([working, cancelled]);
       await deps.save(analysis);
       set(clipId, undefined);
     } catch (e) {

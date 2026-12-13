@@ -60,6 +60,23 @@ function analysis(clipId: number): DeepAnalysis {
   };
 }
 
+/** Save a clip and return its id. */
+async function addClip(): Promise<number> {
+  const clip: SwingClip = {
+    createdAt: '2026-12-13T05:00:00.000Z',
+    kind: 'video',
+    blob: new Blob(['x']),
+    mimeType: 'video/mp4',
+    club: '7-iron',
+    angle: 'downTheLine',
+    startDirection: 'straight',
+    curve: 'straight',
+    strike: 'solid',
+    note: '',
+  };
+  return (await db.clips.add(clip)) as number;
+}
+
 beforeEach(async () => {
   await db.delete();
   await db.open();
@@ -211,13 +228,26 @@ describe('backup', () => {
     expect(data.analyses).toHaveLength(1);
   });
 
-  it('restores deep analyses exactly', async () => {
-    const id = (await db.analyses.add(analysis(3))) as number;
+  it('restores deep analyses exactly, for swings still on this phone', async () => {
+    const id = (await db.analyses.add(analysis(await addClip()))) as number;
     const before = await db.analyses.get(id);
     const text = await exportBackup();
     await db.analyses.clear();
     await importBackup(text);
     expect(await db.analyses.get(id)).toEqual(before);
+  });
+
+  it('leaves out an analysis whose swing isn’t on this phone, so a new swing never shows an old one’s results', async () => {
+    // Backups hold no videos. On a new or wiped phone clip numbers start again at 1, so a restored
+    // analysis would turn up on the next swing filmed there, lines and all.
+    await db.analyses.add(analysis(await addClip()));
+    const text = await exportBackup();
+    await db.delete();
+    await db.open();
+    await importBackup(text);
+    expect(await db.analyses.count()).toBe(0);
+    const newSwing = await addClip();
+    expect(await db.analyses.where('clipId').equals(newSwing).count()).toBe(0);
   });
 
   it('still reads a version 2 backup, which has no analyses', async () => {
