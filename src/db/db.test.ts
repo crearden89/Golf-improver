@@ -4,7 +4,7 @@ import Dexie from 'dexie';
 import { GolfDB, db, setSetting } from './db';
 import { exportBackup, importBackup } from './backup';
 import { deleteClip, saveAnalysis, saveRound } from './actions';
-import type { DeepAnalysis, DeepSwing, HoleEntry, Profile, Round, SwingClip } from '../domain/types';
+import type { DeepAnalysis, DeepSwing, HoleEntry, Profile, Round, SwingClip, SwingReview } from '../domain/types';
 // Tests may read the golden files; the app never imports from docs/ (spec 13.1).
 import landmarksRaw from '../../docs/deep-analysis/golden/cam-2026-12-13.landmarks.json?raw';
 import { analyseSwing, type SwingTrack } from '../domain/deepMetrics';
@@ -75,6 +75,11 @@ async function addClip(): Promise<number> {
     note: '',
   };
   return (await db.clips.add(clip)) as number;
+}
+
+/** An AI swing review of the given clip. */
+function review(clipId: number): SwingReview {
+  return { clipId, createdAt: '2026-12-13T05:00:00.000Z', model: 'm', inputTokens: 1, outputTokens: 1, result: {} as never };
 }
 
 beforeEach(async () => {
@@ -248,6 +253,28 @@ describe('backup', () => {
     expect(await db.analyses.count()).toBe(0);
     const newSwing = await addClip();
     expect(await db.analyses.where('clipId').equals(newSwing).count()).toBe(0);
+  });
+
+  it('restores AI reviews exactly, for swings still on this phone', async () => {
+    const id = (await db.reviews.add(review(await addClip()))) as number;
+    const before = await db.reviews.get(id);
+    const text = await exportBackup();
+    await db.reviews.clear();
+    await importBackup(text);
+    expect(await db.reviews.get(id)).toEqual(before);
+  });
+
+  it('leaves out an AI review whose swing isn’t on this phone, so a new swing never shows an old one’s review', async () => {
+    // Same cause as analyses: reviews are found by clip number, and a new or wiped phone numbers its
+    // clips from 1 again, so a restored review would turn up on the next swing filmed there.
+    await db.reviews.add(review(await addClip()));
+    const text = await exportBackup();
+    await db.delete();
+    await db.open();
+    await importBackup(text);
+    expect(await db.reviews.count()).toBe(0);
+    const newSwing = await addClip();
+    expect(await db.reviews.where('clipId').equals(newSwing).count()).toBe(0);
   });
 
   it('still reads a version 2 backup, which has no analyses', async () => {

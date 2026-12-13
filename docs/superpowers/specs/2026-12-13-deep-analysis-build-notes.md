@@ -105,6 +105,7 @@ The final review was a self-review by the builder, not a fresh reviewer.
 
 - Final: fixed Cancel could hang behind a video seek that never settles, blocking every later run — runStore.test "stops on Cancel even when the run is stuck waiting on the video, and never saves what it returns later" RED→GREEN, suite 363/363
 - Final: fixed restoring a backup on a new or wiped phone could attach an old deep analysis to the next swing filmed (clip numbers restart at 1) — db.test "leaves out an analysis whose swing isn't on this phone, so a new swing never shows an old one's results" RED→GREEN, suite 363/363
+- Fixed after the review, as asked: restoring a backup on a new or wiped phone brought AI swing reviews back unfiltered, so the next swing filmed could show an old review (round-1 code, same cause as the deep-analysis fix) — db.test "leaves out an AI review whose swing isn’t on this phone, so a new swing never shows an old one’s review" RED→GREEN, suite 365/365
 
 ## Small things left for later
 
@@ -113,7 +114,6 @@ The final review was a self-review by the builder, not a fresh reviewer.
 - Final: minor (deferred): the report's colour legend follows the profile's handedness, not the handedness saved with the analysis (differs only if it's changed after a run).
 - Final: minor (deferred): "Add to this week" on a drill and the inline height Save show no message if the phone's database write fails.
 - Final: minor (deferred): after Cancel, a run stuck on the video keeps its video and pose model in memory until the browser gives up on the seek.
-- Final: minor (deferred, pre-existing round 1, not this branch): restoring a backup on a new or wiped phone brings AI swing reviews back unfiltered, so the next swing filmed can show an old review — same cause as the deep-analysis fix; left alone because the build prompt fenced off the existing swing-review code.
 
 ## Not known yet
 
