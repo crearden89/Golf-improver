@@ -355,6 +355,13 @@ ok('review shown and drill added to week');
 
 // --- Deep analysis on the same clip (spec 13.6), with the stubbed pose source and faked Claude
 await page.getByRole('heading', { name: 'Deep analysis' }).waitFor();
+// The video never leaves the phone (spec), but stills do: the card says so before anything is sent.
+const saysWhatGoes = await page
+  .getByText(/Claude gets about 30 still pictures.*never the video/)
+  .waitFor({ timeout: 3000 })
+  .then(() => true, () => false);
+if (!saysWhatGoes) fail('the Deep analysis card doesn’t say what Claude gets before Run');
+else ok('before Run, the card says Claude gets still pictures and never the video');
 const runDeep = page.getByRole('button', { name: /Run deep analysis/ });
 if (!(await runDeep.isDisabled())) fail('Deep analysis can start before a height is given');
 await page.getByLabel('Your height in cm').fill('175');

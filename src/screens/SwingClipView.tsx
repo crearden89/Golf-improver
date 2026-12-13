@@ -294,7 +294,7 @@ function DeepAnalysisCard({ clip, profile, hasKey }: { clip: SwingClip & { id: n
     <Card>
       <H2>Deep analysis</H2>
       <p className="text-sm text-pencil">
-        Tracks your body on this phone, measures your swing and checks it against the pros. Your video stays on this phone.
+        Tracks your body on this phone, measures your swing and checks it against the pros. Claude gets about 30 still pictures and the numbers, never the video.
       </p>
 
       {analysis && (
