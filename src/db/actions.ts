@@ -68,6 +68,15 @@ export async function deleteRound(id: number) {
   await rebuildPlan(weekStartOf(new Date()));
 }
 
+/** Delete a saved clip with its AI reviews and its deep analysis, all or nothing. */
+export async function deleteClip(id: number) {
+  await db.transaction('rw', [db.clips, db.reviews, db.analyses], async () => {
+    await db.reviews.where('clipId').equals(id).delete();
+    await db.analyses.where('clipId').equals(id).delete();
+    await db.clips.delete(id);
+  });
+}
+
 export async function logPractice(log: Omit<PracticeLog, 'id' | 'weekStart'>): Promise<number> {
   const weekStart = weekStartOf(new Date(log.date + 'T12:00:00'));
   const id = (await db.practice.add({ ...log, weekStart })) as number;

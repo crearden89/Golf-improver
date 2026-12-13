@@ -3,8 +3,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import Dexie from 'dexie';
 import { GolfDB, db, setSetting } from './db';
 import { exportBackup, importBackup } from './backup';
-import { saveRound } from './actions';
-import type { HoleEntry, Profile, Round } from '../domain/types';
+import { deleteClip, saveRound } from './actions';
+import type { DeepAnalysis, DeepSwing, HoleEntry, Profile, Round, SwingClip } from '../domain/types';
+// Tests may read the golden files; the app never imports from docs/ (spec 13.1).
+import landmarksRaw from '../../docs/deep-analysis/golden/cam-2026-12-13.landmarks.json?raw';
+import { analyseSwing, type SwingTrack } from '../domain/deepMetrics';
 
 const profile: Profile = {
   id: 'me',
@@ -22,6 +25,38 @@ const profile: Profile = {
 function round(date: string, perHole: number): Round {
   const holes: HoleEntry[] = Array.from({ length: 18 }, (_, i) => ({ hole: i + 1, par: 4, strokes: perHole, putts: 2, tee: 'fairway', penalties: 0, chips: 0, bunkerShots: 0 }));
   return { date, courseId: 1, courseName: 'Albert Park', holes };
+}
+
+/** A saved analysis built from the golden swing's real numbers. */
+function analysis(clipId: number): DeepAnalysis {
+  const track = JSON.parse(landmarksRaw) as SwingTrack;
+  const { times, frames, checks, score, impactSource, impactConfidence, ...metrics } = analyseSwing(track);
+  const swing: DeepSwing = {
+    window: { startFrame: 0, endFrame: 861 },
+    keyFrames: { ...frames, address: [294, 308] },
+    times,
+    metrics,
+    checks,
+    score,
+    frames: { left_wrist: [[812.3, 499.1], null] },
+    ball: { address: [371.1, 1473.2], track: [[371.1, 1473.2], null], colour: 'yellow' },
+    ballFlight: [{ frame: 413, pos: [377, 1446] }],
+    clubPath: null,
+    impactSource,
+    confidence: { level: 'normal', scale: 'normal', impact: impactConfidence },
+    scaleMethod: 'upright',
+  };
+  return {
+    clipId,
+    createdAt: '2026-12-13T05:00:00.000Z',
+    pipelineVersion: 1,
+    inputs: { heightCm: 183, handedness: 'left', fps: 30, frameSize: { width: 1080, height: 1920 } },
+    swings: [swing],
+    coaching: null,
+    club: { status: 'pending', model: null, inputTokens: 0, outputTokens: 0 },
+    coach: { status: 'pending', model: null, inputTokens: 0, outputTokens: 0 },
+    costCents: 0,
+  };
 }
 
 beforeEach(async () => {
@@ -59,7 +94,7 @@ describe('database version 2', () => {
     const upgraded = new GolfDB(name);
     try {
       await upgraded.open();
-      expect(upgraded.verno).toBe(2);
+      expect(upgraded.verno).toBe(3);
       expect((await upgraded.profile.get('me'))?.typicalScore).toBe(104);
       expect(await upgraded.courses.count()).toBe(1);
       expect((await upgraded.rounds.toArray()).map((r) => r.date)).toEqual(['2026-10-04']);
@@ -73,13 +108,117 @@ describe('database version 2', () => {
   });
 });
 
+describe('database version 3', () => {
+  it('keeps everything saved under version 2 when the phone upgrades', async () => {
+    const name = 'upgrade-check-v2';
+    await Dexie.delete(name);
+    // The database exactly as the second version of the app left it.
+    const v2 = new Dexie(name);
+    v2.version(1).stores({
+      profile: 'id',
+      courses: '++id, name',
+      rounds: '++id, date',
+      plans: 'weekStart',
+      practice: '++id, date, weekStart, drillId',
+      clips: '++id, createdAt',
+      reviews: '++id, clipId, createdAt',
+      settings: 'key',
+    });
+    v2.version(2).stores({ scores: '++id, date' });
+    await v2.table('profile').put(profile);
+    await v2.table('rounds').add(round('2026-10-04', 6));
+    await v2.table('scores').add({ date: '2026-09-01', courseId: 1, courseName: 'Albert Park', holes: 18, score: 101 });
+    await v2.table('settings').put({ key: 'anthropicApiKey', value: 'sk-ant-kept' });
+    v2.close();
+
+    const upgraded = new GolfDB(name);
+    try {
+      await upgraded.open();
+      expect(upgraded.verno).toBe(3);
+      expect((await upgraded.profile.get('me'))?.bag).toEqual(profile.bag);
+      expect(await upgraded.rounds.count()).toBe(1);
+      expect(await upgraded.scores.count()).toBe(1);
+      expect((await upgraded.settings.get('anthropicApiKey'))?.value).toBe('sk-ant-kept');
+      await upgraded.analyses.add(analysis(1));
+      expect(await upgraded.analyses.count()).toBe(1);
+    } finally {
+      upgraded.close();
+      await Dexie.delete(name);
+    }
+  });
+
+  it("finds a clip's analysis by the clip", async () => {
+    await db.analyses.add(analysis(7));
+    const found = await db.analyses.where('clipId').equals(7).first();
+    expect(found?.swings[0].score).toBe(3);
+  });
+
+  it('keeps the height on the profile', async () => {
+    await db.profile.put({ ...profile, heightCm: 183 });
+    expect((await db.profile.get('me'))?.heightCm).toBe(183);
+  });
+});
+
+describe('deleting a clip', () => {
+  it('also deletes its AI reviews and its deep analysis, and nothing else', async () => {
+    const clip: SwingClip = {
+      createdAt: '2026-12-13T05:00:00.000Z',
+      kind: 'video',
+      blob: new Blob(['x']),
+      mimeType: 'video/mp4',
+      club: '7-iron',
+      angle: 'downTheLine',
+      startDirection: 'straight',
+      curve: 'straight',
+      strike: 'solid',
+      note: '',
+    };
+    // Copies: Dexie writes the new id back onto the object it was given.
+    const id = (await db.clips.add({ ...clip })) as number;
+    const other = (await db.clips.add({ ...clip })) as number;
+    const review = { createdAt: clip.createdAt, model: 'm', inputTokens: 1, outputTokens: 1, result: {} as never };
+    await db.reviews.bulkAdd([{ ...review, clipId: id }, { ...review, clipId: other }]);
+    await db.analyses.bulkAdd([analysis(id), analysis(other)]);
+    await deleteClip(id);
+    expect(await db.clips.get(id)).toBeUndefined();
+    expect(await db.reviews.where('clipId').equals(id).count()).toBe(0);
+    expect(await db.analyses.where('clipId').equals(id).count()).toBe(0);
+    expect(await db.clips.count()).toBe(1);
+    expect(await db.reviews.count()).toBe(1);
+    expect(await db.analyses.count()).toBe(1);
+  });
+});
+
 describe('backup', () => {
+  it('includes deep analyses, as version 3', async () => {
+    await db.analyses.add(analysis(3));
+    const data = JSON.parse(await exportBackup());
+    expect(data.version).toBe(3);
+    expect(data.analyses).toHaveLength(1);
+  });
+
+  it('restores deep analyses exactly', async () => {
+    const id = (await db.analyses.add(analysis(3))) as number;
+    const before = await db.analyses.get(id);
+    const text = await exportBackup();
+    await db.analyses.clear();
+    await importBackup(text);
+    expect(await db.analyses.get(id)).toEqual(before);
+  });
+
+  it('still reads a version 2 backup, which has no analyses', async () => {
+    await db.analyses.add(analysis(3));
+    const v2 = JSON.stringify({ app: 'golf-improver', version: 2, profile: [profile], courses: [], rounds: [], plans: [], practice: [], reviews: [], scores: [], settings: [] });
+    await importBackup(v2);
+    expect(await db.profile.count()).toBe(1);
+    expect(await db.analyses.count()).toBe(0);
+  });
+
   it('includes past scores and the bag, and leaves out the API key', async () => {
     await db.profile.put(profile);
     await db.scores.add({ date: '2026-09-01', courseId: 1, courseName: 'Albert Park', holes: 18, score: 101 });
     await setSetting('anthropicApiKey', 'sk-ant-secret');
     const data = JSON.parse(await exportBackup());
-    expect(data.version).toBe(2);
     expect(data.scores).toHaveLength(1);
     expect(data.profile[0].bag).toEqual(profile.bag);
     expect(JSON.stringify(data)).not.toContain('sk-ant-secret');

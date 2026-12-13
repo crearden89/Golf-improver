@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Course, PastScore, PracticeLog, Profile, Round, Setting, SwingClip, SwingReview, WeekPlan } from '../domain/types';
+import type { Course, DeepAnalysis, PastScore, PracticeLog, Profile, Round, Setting, SwingClip, SwingReview, WeekPlan } from '../domain/types';
 
 export class GolfDB extends Dexie {
   profile!: EntityTable<Profile, 'id'>;
@@ -12,6 +12,8 @@ export class GolfDB extends Dexie {
   settings!: EntityTable<Setting, 'key'>;
   /** Scores typed in from old scorecards, for the handicap. */
   scores!: EntityTable<PastScore, 'id'>;
+  /** Deep analysis results, one per clip (spec "Data model"). */
+  analyses!: EntityTable<DeepAnalysis, 'id'>;
 
   // The app's first name: renaming the database would leave everyone's data behind.
   constructor(name = 'golf-improver') {
@@ -28,6 +30,8 @@ export class GolfDB extends Dexie {
     });
     // Version 2: past scores for the unofficial handicap. Existing data is kept as it is.
     this.version(2).stores({ scores: '++id, date' });
+    // Version 3: Deep analysis results. Versions 1–2 stores are unchanged, so nothing is moved or lost.
+    this.version(3).stores({ analyses: '++id, clipId, createdAt' });
   }
 }
 

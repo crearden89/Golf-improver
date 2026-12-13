@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSetting } from '../db/db';
-import { addDrillToWeek } from '../db/actions';
+import { addDrillToWeek, deleteClip } from '../db/actions';
 import { chooseFocus } from '../domain/focus';
 import { describeFlight } from '../domain/handedness';
 import { getDrill } from '../domain/drills';
@@ -174,9 +174,8 @@ export default function SwingClipView() {
         variant="danger"
         className="w-full"
         onClick={async () => {
-          if (!confirm('Delete this swing and its reviews?')) return;
-          await db.reviews.where('clipId').equals(clip.id!).delete();
-          await db.clips.delete(clip.id!);
+          if (!confirm('Delete this swing, its reviews and its deep analysis?')) return;
+          await deleteClip(clip.id!);
           navigate('/swing');
         }}
       >

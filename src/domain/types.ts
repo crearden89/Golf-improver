@@ -1,4 +1,7 @@
 import type { HcpFactor } from './handicap';
+import type { CheckKey } from '../ai/deepAnalysis/prompts';
+import type { CheckResults } from './deepChecks';
+import type { Confidence, ImpactSource, Joint2D, Pt, SwingMeasures } from './deepMetrics';
 
 export type Handedness = 'left' | 'right';
 
@@ -95,6 +98,8 @@ export interface Profile {
   /** Golf Australia consistency factor for the Daily Handicap; asked on the Handicap screen. */
   hcpFactor?: HcpFactor;
   bag?: BagClub[];
+  /** Standing height in whole cm (120–220), for Deep analysis's scale (spec 5.2). */
+  heightCm?: number;
 }
 
 export interface Drill {
@@ -188,4 +193,82 @@ export interface SwingReview {
 export interface Setting {
   key: string;
   value: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Deep analysis (spec "Data model"). Saved per clip in the version 3 `analyses` table.
+// ---------------------------------------------------------------------------------------------
+
+/** Where one of the two Claude steps stands: offline or no API key leaves it pending (spec user flow 2). */
+export interface ClaudeStep {
+  status: 'done' | 'pending' | 'failed';
+  model: string | null;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/** One clubhead mark from Claude (spec 8.3), kept so the path can be cleaned and checked again. */
+export interface ClubMark {
+  /** Clip frame number and clip seconds. */
+  frame: number;
+  time: number;
+  status: 'visible' | 'blurred' | 'hidden' | 'offFrame';
+  /** Video pixels; null when hidden or off the frame. */
+  pos: Pt | null;
+  confidence: 'low' | 'medium' | 'high';
+}
+
+/** spec 8.4: the cleaned clubhead path, one point per clip frame, split wherever a gap is longer than 0.35 s. */
+export interface ClubPath {
+  marks: ClubMark[];
+  segments: { startFrame: number; points: Pt[] }[];
+}
+
+/** spec 10: Claude's coaching, saved only after it passes the checks in code. */
+export interface DeepCoaching {
+  strongPoints: { checkKey: CheckKey; title: string; text: string }[];
+  mainFix: { checkKey: CheckKey; title: string; text: string };
+  drills: { name: string; how: string; reps: string; libraryDrillId: string }[];
+  howToCheck: string;
+  styleMatch: { player: string; why: string };
+}
+
+export interface DeepSwing {
+  /** The clip frames tracked for this swing (spec 2), inclusive. */
+  window: { startFrame: number; endFrame: number };
+  /** Clip frame numbers of the key moments; address is the first and last frame of the address window. */
+  keyFrames: SwingMeasures['frames'] & { address: [number, number] };
+  times: SwingMeasures['times'];
+  metrics: Omit<SwingMeasures, 'times' | 'frames' | 'impactSource' | 'impactConfidence'>;
+  checks: CheckResults;
+  score: number;
+  /** Smoothed 2D landmarks in video pixels, not levelled, rounded to 0.1 px: one entry per window frame, for drawing. */
+  frames: Partial<Record<Joint2D, (Pt | null)[]>>;
+  /** The ball on the mat: where it sat at address, and per window frame where it was seen (null when not). */
+  ball: { address: Pt | null; track: (Pt | null)[]; colour: 'yellow' | 'white' | 'tapped' | null };
+  /** spec 7: the ball in the air just after impact; drawn only with 2 or more points. */
+  ballFlight: { frame: number; pos: Pt }[];
+  clubPath: ClubPath | null;
+  impactSource: ImpactSource;
+  confidence: { level: Confidence; scale: Confidence; impact: Confidence };
+  /** spec 5.1: how the height in pixels was found. */
+  scaleMethod: 'upright' | 'legs' | 'both';
+}
+
+export interface DeepAnalysis {
+  id?: number;
+  clipId: number;
+  createdAt: string;
+  /** Raised whenever the measuring changes, so older results can be told apart. */
+  pipelineVersion: number;
+  inputs: { heightCm: number; handedness: Handedness; fps: number; frameSize: { width: number; height: number } };
+  swings: DeepSwing[];
+  /** spec 10: for the best swing; null while pending, or when Claude's answer failed the checks twice. */
+  coaching: DeepCoaching | null;
+  /** spec 8: marking the club (step 4). */
+  club: ClaudeStep;
+  /** spec 10: writing the coaching (step 6). */
+  coach: ClaudeStep;
+  /** What the two Claude calls cost, in US cents (spec "Cost and time"). */
+  costCents: number;
 }
