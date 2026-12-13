@@ -1,5 +1,6 @@
 // End-to-end smoke test at iPhone size. Run: npm run build && npx vite preview --port 4173 & node e2e/smoke.mjs
-// The AI call is faked with page.route, so no API key or credit is used.
+// The AI calls are faked with page.route, so no API key or credit is used.
+import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,18 +17,118 @@ const fail = (m) => {
 };
 const ok = (m) => console.log('ok  -', m);
 
+// Deep analysis (spec 13.6) runs on the test clip: 3 s of colour bars, 480 × 640, with no person and
+// no sound. So the pose source is stubbed with the golden swing's landmarks, played at double speed so
+// the whole swing fits (clip frame i shows golden frame 270 + 2i: address, takeaway near frame 22,
+// impact near 71) and scaled evenly into the frame. The club locator's reply is the golden clubhead.
+const GOLDEN = path.join(here, '../docs/deep-analysis/golden');
+const golden = JSON.parse(await fs.readFile(path.join(GOLDEN, 'cam-2026-12-13.landmarks.json'), 'utf8'));
+const goldenClub = JSON.parse(await fs.readFile(path.join(GOLDEN, 'cam-2026-12-13.clubhead.json'), 'utf8'));
+const FIRST = 270;
+const STEP = 2;
+const CLIP = { w: 480, h: 640, fps: 30 };
+const fit = (w, h) => ({ k: h / golden.frameHeight, dx: (w - (golden.frameWidth * h) / golden.frameHeight) / 2 });
+
 const browser = await chromium.launch();
 const context = await browser.newContext({ ...devices['iPhone 14'] });
+await context.addInitScript(
+  ({ L, W, first, step, srcW, srcH }) => {
+    const at = (t) => first + step * Math.round(t * 30);
+    const scale = (w, h) => ({ k: h / srcH, dx: (w - (srcW * h) / srcH) / 2 });
+    window.__circledPoseStub = {
+      detect(t, w, h) {
+        const f = at(t);
+        if (!L.nose[f]) return null;
+        const { k, dx } = scale(w, h);
+        const points = {};
+        for (const [j, s] of Object.entries(L)) if (s[f]) points[j] = [s[f][0] * k + dx, s[f][1] * k];
+        const world = {};
+        for (const [j, s] of Object.entries(W)) world[j] = s[f];
+        return { points, world };
+      },
+      // The crown when standing upright: the golden session measured 968 px from crown to heel.
+      silhouetteTopY(t, w, h) {
+        const f = at(t);
+        return (Math.max(L.left_ankle[f][1], L.right_ankle[f][1]) - 968) * scale(w, h).k;
+      },
+    };
+  },
+  { L: golden.landmarks, W: golden.world, first: FIRST, step: STEP, srcW: golden.frameWidth, srcH: golden.frameHeight },
+);
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
 const nav = (name) => page.getByRole('navigation').getByRole('link', { name, exact: true });
 const shot = async (name) => SHOTS && page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
 
-// Fake Claude reply
+// --- Fake Claude: the swing review, and Deep analysis's club locator and coach writer, told apart by the
+// reply's JSON schema.
+const reviewReply = {
+  observations: ['Ball position looks centred', 'Weight stays on the trail foot at impact'],
+  primaryFault: 'Weight hanging back on the trail side',
+  whyItMatters: 'The club bottoms out behind the ball, so you hit it fat.',
+  oneFix: 'Finish with 90% of your weight on your lead foot.',
+  drill: { name: 'Towel drill', steps: ['Towel 10 cm behind the ball', 'Half swings'], measure: '7 of 10 miss the towel' },
+  libraryDrillId: 'strike-towel',
+  filmNextTime: 'Face-on, hip height.',
+  confidence: 'medium',
+};
+// The golden clubhead at a golden frame: between two visible marks, or the nearest mark.
+const GOLDEN_STATUS = { visible: 'visible', behindHead: 'hidden', estimatedOffFrame: 'offFrame' };
+function goldenClubAt(frame) {
+  const marks = goldenClub.points;
+  const before = marks.findLast((m) => m.frame <= frame);
+  const after = marks.find((m) => m.frame >= frame);
+  const near = !before ? after : !after ? before : frame - before.frame <= after.frame - frame ? before : after;
+  if (!before || !after || before.status !== 'visible' || after.status !== 'visible') {
+    const status = GOLDEN_STATUS[near.status];
+    return status === 'visible' ? { status, x: near.x, y: near.y } : { status, x: -1, y: -1 };
+  }
+  const k = after.frame === before.frame ? 0 : (frame - before.frame) / (after.frame - before.frame);
+  return { status: 'visible', x: before.x + (after.x - before.x) * k, y: before.y + (after.y - before.y) * k };
+}
+function locatorReply(text) {
+  const { k, dx } = fit(CLIP.w, CLIP.h);
+  const sent = [...(text.split('\n')[0].split('):')[1] ?? '').matchAll(/(\d+): (\d+\.\d+)/g)];
+  return {
+    frames: sent.map(([, index, time]) => {
+      const c = goldenClubAt(FIRST + STEP * Math.round(Number(time) * CLIP.fps));
+      const xy = c.status === 'visible' ? { x: Math.round(c.x * k + dx), y: Math.round(c.y * k) } : { x: -1, y: -1 };
+      return { index: Number(index), status: c.status, ...xy, confidence: 'high' };
+    }),
+  };
+}
+// Coaching that keeps spec 10's rules for whatever this clip's checks came to.
+function coachReply(text) {
+  const rows = [...text.matchAll(/^- (\w+) \|.*\| (PASSED|NOT YET)( \| low confidence)?$/gm)].map(([, key, result, low]) => ({ key, passed: result === 'PASSED', low: !!low }));
+  const passed = rows.filter((r) => r.passed);
+  return {
+    strongPoints: passed.slice(0, 2).map((r) => ({ checkKey: r.key, title: 'Like the pros', text: 'This one matches the pros. Keep it.' })),
+    mainFix: { checkKey: rows.find((r) => !r.passed && !r.low)?.key ?? 'tempo', title: 'Smooth, then quick', text: 'Keep the slow start, then swing down quickly.' },
+    drills: [
+      { name: 'Mirror top', how: 'Swing to the top in front of a mirror and hold it.', reps: '2 sets of 10 swings, no ball', libraryDrillId: 'swing-mirror-top' },
+      { name: 'Count one-two', how: 'Say one on the way back, two on the way down.', reps: '3 sets of 10 balls', libraryDrillId: 'none' },
+      { name: 'Whoosh', how: 'Make the loudest whoosh just past the ball.', reps: '3 sets of 10 swings', libraryDrillId: 'none' },
+    ],
+    howToCheck: 'Film again and beat your downswing time.',
+    styleMatch: { player: 'none', why: '' },
+  };
+}
 let aiRequest;
+const deepCalls = [];
 await page.route('https://api.anthropic.com/**', async (route) => {
-  aiRequest = JSON.parse(route.request().postData() ?? '{}');
+  const body = JSON.parse(route.request().postData() ?? '{}');
+  const schema = JSON.stringify(body.output_config?.format?.schema ?? {});
+  const text = (body.messages?.[0]?.content ?? []).find((c) => c.type === 'text')?.text ?? '';
+  let answer = reviewReply;
+  if (schema.includes('"strongPoints"')) {
+    answer = coachReply(text);
+    deepCalls.push({ kind: 'coach', body });
+  } else if (schema.includes('"frames"')) {
+    answer = locatorReply(text);
+    deepCalls.push({ kind: 'locator', body });
+  } else aiRequest = body;
   await route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -39,21 +140,7 @@ await page.route('https://api.anthropic.com/**', async (route) => {
       stop_reason: 'end_turn',
       stop_details: null,
       usage: { input_tokens: 6200, output_tokens: 1400 },
-      content: [
-        {
-          type: 'text',
-          text: JSON.stringify({
-            observations: ['Ball position looks centred', 'Weight stays on the trail foot at impact'],
-            primaryFault: 'Weight hanging back on the trail side',
-            whyItMatters: 'The club bottoms out behind the ball, so you hit it fat.',
-            oneFix: 'Finish with 90% of your weight on your lead foot.',
-            drill: { name: 'Towel drill', steps: ['Towel 10 cm behind the ball', 'Half swings'], measure: '7 of 10 miss the towel' },
-            libraryDrillId: 'strike-towel',
-            filmNextTime: 'Face-on, hip height.',
-            confidence: 'medium',
-          }),
-        },
-      ],
+      content: [{ type: 'text', text: JSON.stringify(answer) }],
     }),
   });
 });
@@ -250,9 +337,71 @@ await page.getByRole('button', { name: /Added/ }).waitFor();
 await shot('08-review');
 ok('review shown and drill added to week');
 
+// --- Deep analysis on the same clip (spec 13.6), with the stubbed pose source and faked Claude
+await page.getByRole('heading', { name: 'Deep analysis' }).waitFor();
+const runDeep = page.getByRole('button', { name: /Run deep analysis/ });
+if (!(await runDeep.isDisabled())) fail('Deep analysis can start before a height is given');
+await page.getByLabel('Your height in cm').fill('175');
+await page.getByRole('button', { name: 'Save', exact: true }).click();
+await page.getByText('Your height:').waitFor();
+await page.getByRole('button', { name: 'No', exact: true }).click(); // not filmed in slow motion
+await runDeep.click();
+await page.getByRole('heading', { name: 'Working on your swing' }).waitFor();
+const deepDone = (ms) =>
+  Promise.race([
+    page.getByText('checks passed').first().waitFor({ timeout: ms }).then(() => 'results'),
+    page.getByRole('heading', { name: 'Tap your ball' }).waitFor({ timeout: ms }).then(() => 'ball'),
+    page.getByRole('alert').first().waitFor({ timeout: ms }).then(() => 'error'),
+  ]);
+let deepOutcome = await deepDone(120_000);
+if (deepOutcome === 'ball') {
+  // Colour bars have no ball in them, so the app asks for one; impact then comes from the body.
+  await page.getByRole('button', { name: 'Skip: no ball' }).click();
+  deepOutcome = await deepDone(120_000);
+}
+if (deepOutcome !== 'results') fail(`Deep analysis ended with ${deepOutcome}: ${await page.getByRole('alert').first().textContent()}`);
+else {
+  const score = await page.getByText(/^\d of 9 checks passed$/).first().textContent();
+  await page.getByRole('heading', { name: 'Your coaching' }).waitFor();
+  await page.getByText('Smooth, then quick').waitFor();
+  await page.getByText('Claude cost about', { exact: false }).waitFor();
+  await page.waitForTimeout(1500); // the tracking stills draw from the video
+  await shot('09-deep-results');
+  ok(`Deep analysis results: table (${score}), timing chart and Claude's coaching`);
+
+  const locator = deepCalls.filter((c) => c.kind === 'locator');
+  const coach = deepCalls.filter((c) => c.kind === 'coach');
+  const sentParts = deepCalls.flatMap((c) => c.body.messages.flatMap((m) => m.content));
+  const stills = sentParts.filter((c) => c.type === 'image');
+  const notStills = sentParts.filter((c) => c.type !== 'text' && !(c.type === 'image' && /^image\//.test(c.source?.media_type ?? '')));
+  if (locator.length !== 1 || coach.length !== 1) fail(`Claude calls: ${locator.length} locator, ${coach.length} coach`);
+  else if (!stills.length || notStills.length) fail(`sent to Claude: ${stills.length} stills and ${notStills.length} other parts`);
+  else ok(`one locator call with ${stills.length} stills and one coach call; no video sent`);
+  if (!coach[0]?.body.system.includes('left-handed')) fail('coach prompt missing handedness');
+  else ok('coach prompt says left-handed');
+
+  // --- The player report: exactly one A4 page (spec 12 and 13.6)
+  await page.getByRole('link', { name: /Your player report/ }).click();
+  await page.getByRole('heading', { name: 'Player report' }).waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Save report as PDF' && !b.disabled), null, { timeout: 30_000 });
+  const reportTitle = await page.title();
+  if (!/^Sam - Golf player report - \d{1,2} [A-Z][a-z]+ \d{4}$/.test(reportTitle)) fail(`report page title: ${reportTitle}`);
+  else ok(`the report's PDF is named “${reportTitle}”`);
+  await shot('10-report');
+  const pdf = await page.pdf({ preferCSSPageSize: true });
+  if (SHOTS) await fs.writeFile(path.join(SHOTS, '11-report.pdf'), pdf);
+  const raw = pdf.toString('latin1');
+  const pages = (raw.match(/\/Type\s*\/Page(?!s)/g) ?? []).length;
+  const box = raw.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
+  const a4 = box && Math.abs(Number(box[1]) - 595.3) < 2 && Math.abs(Number(box[2]) - 841.9) < 2;
+  if (pages !== 1 || !a4) fail(`report PDF: ${pages} pages, ${box?.[1]} × ${box?.[2]} pt`);
+  else ok('the player report prints to exactly one A4 page');
+}
+
 await nav('Today').click();
 await page.getByText('Towel behind the ball').first().waitFor();
 ok('review drill appears in this week');
+if ((await page.title()) !== 'Circled') fail(`page title after the report: ${await page.title()}`);
 
 // --- Progress
 await nav('Progress').click();
@@ -267,7 +416,6 @@ ok('progress screen renders');
 await nav('Today').click();
 await page.getByRole('link', { name: 'Settings' }).click();
 const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Export backup/ }).click()]);
-const fs = await import('node:fs/promises');
 const backup = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
 if (!/^circled-backup-\d{4}-\d{2}-\d{2}\.json$/.test(download.suggestedFilename())) fail(`backup file named ${download.suggestedFilename()}`);
 else ok('backup file is named circled-backup-<date>.json');
@@ -277,6 +425,8 @@ const seven = backup.profile[0]?.bag?.find((c) => c.name === '7-iron');
 if (backup.scores?.length !== 2 || seven?.carry !== 135 || backup.courses[0]?.slopeRating !== 125)
   fail(`backup: ${backup.scores?.length} past scores, 7-iron ${seven?.carry}, slope ${backup.courses[0]?.slopeRating}`);
 else ok('backup includes the 2 past scores, the bag and the course ratings');
+if (backup.analyses?.length !== 1 || backup.profile[0]?.heightCm !== 175) fail(`backup: ${backup.analyses?.length} deep analyses, height ${backup.profile[0]?.heightCm}`);
+else ok('backup includes the deep analysis and the height');
 
 // --- Data survives a reload
 await page.reload();
@@ -287,7 +437,7 @@ await page.getByRole('link', { name: 'Test Links', exact: true }).waitFor();
 ok('data survives reload');
 
 // --- Horizontal overflow check on each main screen
-for (const p of ['/', '/round', '/drills', '/swing', '/progress', '/settings', '/handicap', '/handicap/add', '/courses', '/courses/1', '/bag']) {
+for (const p of ['/', '/round', '/drills', '/swing', '/progress', '/settings', '/handicap', '/handicap/add', '/courses', '/courses/1', '/bag', '/swing/1/analysis', '/swing/1/analysis/report']) {
   await page.goto(`${BASE}/#${p}`);
   await page.waitForTimeout(300);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
