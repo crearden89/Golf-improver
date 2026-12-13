@@ -28,7 +28,10 @@ export default defineConfig({
       },
       workbox: {
         // woff2: the bundled fonts, so the app looks the same offline.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
+        // task and wasm: the pose model and MediaPipe's engine, so Deep analysis runs offline (spec 3).
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2,task,wasm}'],
+        // The MediaPipe engine is 14.8 MB; Workbox skips anything over 2 MB by default.
+        maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         navigateFallback: '/index.html',
       },
     }),

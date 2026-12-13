@@ -300,6 +300,74 @@ export function measureSwing(t: SwingTrack): SwingMeasures {
   };
 }
 
+/** One coarse-pass frame (spec 2): raw hand and shoulder midpoints, or null where no pose was found. */
+export interface CoarseSample {
+  frame: number;
+  hands: Pt | null;
+  shoulders: Pt | null;
+}
+
+export interface SwingWindow {
+  /** First and last coarse frame with the hands up. */
+  firstUpFrame: number;
+  lastUpFrame: number;
+  /** The frames the fine pass tracks, inclusive. */
+  startFrame: number;
+  endFrame: number;
+}
+
+/**
+ * spec 2: each block of "hands up" frames in the coarse pass is one swing, tracked from 2.5 s
+ * before its first up frame to 2.0 s after its last. Hands are up above the shoulder line + 50 px
+ * (at 1920 px tall). A block of fewer than 3 samples is a tracking glitch, and one sample with no
+ * pose inside a block doesn't split it (rulings: the spec doesn't cover noise).
+ */
+export function findSwingWindows(samples: CoarseSample[], fps: number, frameHeight: number, frameCount: number): SwingWindow[] {
+  const margin = (50 * frameHeight) / 1920;
+  const windows: SwingWindow[] = [];
+  let block: { first: number; last: number; count: number } | null = null;
+  let missing = 0;
+  const close = () => {
+    if (block && block.count >= 3) {
+      windows.push({
+        firstUpFrame: block.first,
+        lastUpFrame: block.last,
+        startFrame: Math.max(0, block.first - Math.round(2.5 * fps)),
+        endFrame: Math.min(frameCount - 1, block.last + Math.round(2.0 * fps)),
+      });
+    }
+    block = null;
+    missing = 0;
+  };
+  for (const s of samples) {
+    if (!s.hands || !s.shoulders) {
+      if (block && ++missing > 1) close();
+      continue;
+    }
+    if (s.hands[1] < s.shoulders[1] + margin) {
+      if (block) {
+        block.last = s.frame;
+        block.count++;
+      } else block = { first: s.frame, last: s.frame, count: 1 };
+      missing = 0;
+    } else close();
+  }
+  close();
+  return windows;
+}
+
+/** Every frame the fine pass must track, once, in order (spec 3). */
+export function fineFrames(windows: SwingWindow[]): number[] {
+  const frames = new Set<number>();
+  for (const w of windows) for (let f = w.startFrame; f <= w.endFrame; f++) frames.add(f);
+  return [...frames].sort((a, b) => a - b);
+}
+
+/** spec "Errors": no pose in more than 20% of a swing's frames means the body wasn't in the picture. */
+export function tooManyMissing(series: unknown[]): boolean {
+  return series.filter((p) => p === null).length > 0.2 * series.length;
+}
+
 /** The number each check judges (spec 7), from the measures. */
 export function checkValues(m: SwingMeasures): CheckValues {
   return {

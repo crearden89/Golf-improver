@@ -9,13 +9,16 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "e2e": "node e2e/smoke.mjs"
+    "e2e": "node e2e/smoke.mjs",
+    "postinstall": "node scripts/copy-mediapipe-wasm.mjs",
+    "fetch-pose-model": "node scripts/fetch-pose-model.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
     "@fontsource/atkinson-hyperlegible-next": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/caveat": "^5.3.1",
+    "@mediapipe/tasks-vision": "^1.4.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "react": "^19.3.1",

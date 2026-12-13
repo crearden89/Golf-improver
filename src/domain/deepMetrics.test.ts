@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 // Tests may read the golden files; the app never imports from docs/ (spec 13.1).
 import landmarksRaw from '../../docs/deep-analysis/golden/cam-2026-12-13.landmarks.json?raw';
 import expectedRaw from '../../docs/deep-analysis/golden/cam-2026-12-13.expected.json?raw';
-import { analyseSwing, centredMean, unwrapRad, type SwingTrack } from './deepMetrics';
+import { analyseSwing, centredMean, fineFrames, findSwingWindows, tooManyMissing, unwrapRad, type Pt, type SwingTrack } from './deepMetrics';
 
 const track = JSON.parse(landmarksRaw) as SwingTrack;
 const golden = JSON.parse(expectedRaw) as { expected: Record<string, unknown>; tolerance: Record<string, number> };
@@ -68,5 +68,46 @@ describe('series helpers', () => {
     const got = unwrapRad([3.1, -3.1, -3.0]);
     expect(got[1]).toBeCloseTo(-3.1 + 2 * Math.PI, 10);
     expect(got[2]).toBeCloseTo(-3.0 + 2 * Math.PI, 10);
+  });
+});
+
+describe('finding the swing (spec 2)', () => {
+  // Coarse pass: every third frame of a 300-frame (10 s) clip at 30 fps, 1920 px tall.
+  const coarse = (upFrom: number, upTo: number, opts: { frames?: number; gap?: number[]; glitch?: number[] } = {}) =>
+    Array.from({ length: Math.ceil((opts.frames ?? 300) / 3) }, (_, k) => {
+      const frame = k * 3;
+      if (opts.gap?.includes(frame)) return { frame, hands: null, shoulders: null };
+      const up = (frame >= upFrom && frame <= upTo) || opts.glitch?.includes(frame);
+      return { frame, hands: [500, up ? 700 : 1100] as Pt, shoulders: [520, 800] as Pt };
+    });
+
+  it('finds one swing and pads it 2.5 s before and 2.0 s after', () => {
+    expect(findSwingWindows(coarse(120, 180), 30, 1920, 300)).toEqual([{ firstUpFrame: 120, lastUpFrame: 180, startFrame: 45, endFrame: 240 }]);
+  });
+  it('clips the window to the clip', () => {
+    expect(findSwingWindows(coarse(30, 297), 30, 1920, 300)).toEqual([{ firstUpFrame: 30, lastUpFrame: 297, startFrame: 0, endFrame: 299 }]);
+  });
+  it('finds each swing in a clip with several', () => {
+    const two = coarse(60, 90).map((s, k) => (s.frame >= 210 && s.frame <= 240 ? coarse(210, 240)[k] : s));
+    expect(findSwingWindows(two, 30, 1920, 300).map((w) => [w.firstUpFrame, w.lastUpFrame])).toEqual([
+      [60, 90],
+      [210, 240],
+    ]);
+  });
+  it('ignores a one-frame glitch and bridges one frame with no pose', () => {
+    const w = findSwingWindows(coarse(120, 180, { glitch: [30], gap: [150] }), 30, 1920, 300);
+    expect(w.map((x) => [x.firstUpFrame, x.lastUpFrame])).toEqual([[120, 180]]);
+  });
+  it('scales the 50 px shoulder margin by frame height', () => {
+    const near = [0, 3, 6, 9].map((frame) => ({ frame, hands: [500, 830] as Pt, shoulders: [520, 800] as Pt })); // 30 px below
+    expect(findSwingWindows(near, 30, 1920, 12)).toHaveLength(1); // margin 50 px: counts as up
+    expect(findSwingWindows(near, 30, 960, 12)).toHaveLength(0); // margin 25 px: not up
+  });
+  it('lists every frame the fine pass must track, once', () => {
+    expect(fineFrames([{ firstUpFrame: 0, lastUpFrame: 0, startFrame: 2, endFrame: 5 }, { firstUpFrame: 0, lastUpFrame: 0, startFrame: 4, endFrame: 7 }])).toEqual([2, 3, 4, 5, 6, 7]);
+  });
+  it('flags a window where more than 20% of frames have no pose', () => {
+    expect(tooManyMissing([[1, 1], null, [1, 1], [1, 1], [1, 1]])).toBe(false); // exactly 20%
+    expect(tooManyMissing([[1, 1], null, null, [1, 1], [1, 1]])).toBe(true);
   });
 });
