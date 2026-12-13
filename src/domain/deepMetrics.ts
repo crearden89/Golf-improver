@@ -104,6 +104,9 @@ export interface SwingMeasures {
   spineLossDeg: number;
 }
 
+/** The measures without the times and frames: what a saved swing keeps as its metrics. */
+export type MeasureValues = Omit<SwingMeasures, 'times' | 'frames' | 'impactSource' | 'impactConfidence'>;
+
 export interface SwingResult extends SwingMeasures {
   checks: CheckResults;
   score: number;
@@ -111,8 +114,13 @@ export interface SwingResult extends SwingMeasures {
 
 /** A problem with the clip itself, in words the golfer can act on. */
 export class MeasureError extends Error {}
+/**
+ * spec 5.5: the clip looks like slow motion. Its own kind, because it stops the whole run: the
+ * other swings in the clip were filmed the same way, so their times would be wrong too.
+ */
+export class SlowMotionError extends MeasureError {}
 
-const WHOLE_BODY = 'We couldn’t see your whole body. Film with your head to your feet in the frame.';
+export const WHOLE_BODY = 'We couldn’t see your whole body. Film with your head to your feet in the frame.';
 
 const DEG = 180 / Math.PI;
 
@@ -181,9 +189,9 @@ const firstFrom = (from: number, n: number, test: (i: number) => boolean) => {
   return from;
 };
 
-const SLOW_MOTION =
+export const SLOW_MOTION =
   'This looks like a slow-motion clip. Deep analysis needs normal speed. Film at normal speed and try again.';
-const NO_SWING = 'We couldn’t find a swing in this clip.';
+export const NO_SWING = 'We couldn’t find a swing in this clip.';
 
 /** The levelled series, address and takeaway that every later step starts from (spec 3–5.4). */
 function prepare(t: SwingTrack) {
@@ -294,7 +302,7 @@ export function measureSwing(t: SwingTrack): SwingMeasures {
   const impactConfidence: Confidence = impactSource === 'ball' && (audioGap === null || audioGap <= 0.1) ? 'normal' : 'low';
   if (iImp <= iTa || iImp >= N) throw new MeasureError(NO_SWING);
   // spec 5.5: a real-time swing takes about 3 s from takeaway to impact; slow motion stretches it.
-  if (tImp - clipS(iTa) > 5) throw new MeasureError(SLOW_MOTION);
+  if (tImp - clipS(iTa) > 5) throw new SlowMotionError(SLOW_MOTION);
 
   // spec 5.6–5.8: top = hands highest; downswing start = hands 2.5 cm below the top, walked back; finish.
   const iTop = argMin(range(iTa, iImp), (k) => hands[k][1]);
@@ -562,7 +570,7 @@ export function findUprightFrame(landmarks: SwingTrack['landmarks'], fromIndex: 
 }
 
 /** The number each check judges (spec 7), from the measures. */
-export function checkValues(m: SwingMeasures): CheckValues {
+export function checkValues(m: MeasureValues): CheckValues {
   return {
     setupBend: m.spineDeg.address,
     headSteady: m.headMaxCm,

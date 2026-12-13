@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSetting } from '../db/db';
@@ -6,15 +6,17 @@ import { addDrillToWeek, deleteClip } from '../db/actions';
 import { chooseFocus } from '../domain/focus';
 import { describeFlight } from '../domain/handedness';
 import { getDrill } from '../domain/drills';
-import type { SwingReview } from '../domain/types';
+import type { Profile, SwingClip, SwingReview } from '../domain/types';
+import { parseHeightCm, whyNoDeepAnalysis } from '../domain/deepEligibility';
+import { activeRunClipId, clearRunStatus, runStatus, startDeepRun, subscribe } from '../ai/deepAnalysis/runStore';
 import { DEFAULT_FRAME_COUNT, evenFramesFromVideo, frameFromPhoto, framesFromVideo, type Frame } from '../ai/frames';
 import { REVIEW_MODEL, ReviewError, costCents } from '../ai/reviewMeta';
-import { Button, LinkButton, Card, H2, Label, Page, Pill } from '../components/ui';
+import { Button, LinkButton, Card, H2, Label, Page, Pill, Segmented, inputClass } from '../components/ui';
 import { IconCross, IconTick } from '../components/icons';
 import { ANGLE_LABEL, useObjectUrl } from '../components/media';
 import { VideoControls } from '../components/VideoControls';
 import { downloadBlob } from '../db/backup';
-import { fmtDate } from '../format';
+import { fmtDate, plural } from '../format';
 
 const MARK_NAMES = ['Address', 'Top', 'Impact', 'Finish'];
 
@@ -164,6 +166,8 @@ export default function SwingClipView() {
 
       {reviews?.map((r) => <ReviewCard key={r.id} review={r} />)}
 
+      {clip.id !== undefined && <DeepAnalysisCard clip={{ ...clip, id: clip.id }} profile={profile} hasKey={!!hasKey} />}
+
       <div className="grid grid-cols-2 gap-2">
         <LinkButton to={`/swing/compare?a=${clip.id}`} variant="secondary" className="w-full">Compare</LinkButton>
         <Button variant="secondary" onClick={() => downloadBlob(`swing-${clip.id}.${clip.mimeType.split('/')[1]?.split(';')[0] || 'mp4'}`, clip.blob)}>
@@ -246,6 +250,160 @@ function ReviewCard({ review }: { review: SwingReview }) {
           {review.model || REVIEW_MODEL} · about US{costCents(review.inputTokens, review.outputTokens)}¢
         </p>
       </details>
+    </Card>
+  );
+}
+
+/**
+ * spec "User flow" 1: the Deep analysis card. The run starts here, because this is where the golfer
+ * says whether the clip is slow motion (spec 5.5) and gives their height (spec 5.1).
+ */
+function DeepAnalysisCard({ clip, profile, hasKey }: { clip: SwingClip & { id: number }; profile: Profile; hasKey: boolean }) {
+  const navigate = useNavigate();
+  const analysis = useLiveQuery(() => db.analyses.where('clipId').equals(clip.id).first().then((a) => a ?? null), [clip.id]);
+  const status = useSyncExternalStore(subscribe, () => runStatus(clip.id));
+  const runningClip = useSyncExternalStore(subscribe, activeRunClipId);
+  const [slowMotion, setSlowMotion] = useState<'no' | 'yes'>('no');
+  const [changingHeight, setChangingHeight] = useState(false);
+  const [heightText, setHeightText] = useState('');
+  const heightCm = profile.heightCm;
+  const typedCm = parseHeightCm(heightText);
+  const why = whyNoDeepAnalysis({ kind: clip.kind, angle: clip.angle, slowMotion: slowMotion === 'yes', heightCm });
+  const usable = clip.kind === 'video' && clip.angle === 'downTheLine';
+  const askHeight = usable && (heightCm === undefined || changingHeight);
+  const busyElsewhere = runningClip !== null && runningClip !== clip.id;
+
+  async function saveHeight() {
+    if (typedCm === null) return;
+    await db.profile.update('me', { heightCm: typedCm });
+    setChangingHeight(false);
+    setHeightText('');
+  }
+
+  function run() {
+    if (why || heightCm === undefined) return;
+    // spec "User flow" 4: a clip keeps its latest analysis; running again replaces it after a confirm.
+    if (analysis && !confirm('Run deep analysis again? This replaces the results you have now.')) return;
+    clearRunStatus(clip.id);
+    if (startDeepRun({ clip, heightCm, handedness: profile.handedness })) navigate(`/swing/${clip.id}/analysis`);
+  }
+
+  const best = analysis ? Math.max(...analysis.swings.map((s) => s.score)) : 0;
+
+  return (
+    <Card>
+      <H2>Deep analysis</H2>
+      <p className="text-sm text-pencil">
+        Tracks your body on this phone, measures your swing and checks it against the pros. Your video stays on this phone.
+      </p>
+
+      {analysis && (
+        <div className="mt-2 flex items-center justify-between gap-2 border-y border-ink/25 py-1.5">
+          <p className="text-sm">
+            Last run {fmtDate(analysis.createdAt)}:{' '}
+            <strong className="tabular-nums">
+              {analysis.swings.length > 1 ? `${plural(analysis.swings.length, 'swing')}, best ${best}/9` : `${best}/9 checks passed`}
+            </strong>
+          </p>
+          <Link to={`/swing/${clip.id}/analysis`} className="inline-flex min-h-11 shrink-0 items-center font-semibold text-course underline underline-offset-2">
+            See results
+          </Link>
+        </div>
+      )}
+
+      {runningClip === clip.id ? (
+        <div className="mt-2">
+          <p className="font-semibold">Being analysed now.</p>
+          <LinkButton to={`/swing/${clip.id}/analysis`} className="mt-2 w-full">
+            See how it’s going
+          </LinkButton>
+        </div>
+      ) : (
+        <>
+          {usable && (
+            <div className="mt-2">
+              <Segmented
+                label="Filmed in slow motion?"
+                cols={2}
+                value={slowMotion}
+                onChange={setSlowMotion}
+                options={[
+                  { value: 'no', label: 'No' },
+                  { value: 'yes', label: 'Yes' },
+                ]}
+              />
+            </div>
+          )}
+
+          {askHeight ? (
+            <div className="py-1.5">
+              <label htmlFor="deep-height" className="mb-1 block text-ink">
+                Your height in cm
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="deep-height"
+                  className={`${inputClass} font-display text-2xl`}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  enterKeyHint="done"
+                  placeholder="e.g. 175"
+                  aria-describedby="deep-height-hint"
+                  value={heightText}
+                  onChange={(e) => setHeightText(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void saveHeight();
+                  }}
+                />
+                <Button variant="secondary" className="shrink-0" onClick={() => void saveHeight()} disabled={typedCm === null}>
+                  Save
+                </Button>
+              </div>
+              <p id="deep-height-hint" className="mt-1 text-sm text-pencil">
+                Whole centimetres, 120 to 220. It lets us measure your swing in centimetres.
+              </p>
+            </div>
+          ) : (
+            usable &&
+            heightCm !== undefined && (
+              <div className="flex items-center justify-between gap-2 py-1">
+                <p>
+                  Your height: <strong className="tabular-nums">{heightCm} cm</strong>
+                </p>
+                <Button variant="ghost" className="min-h-11! px-2" onClick={() => setChangingHeight(true)}>
+                  Change
+                </Button>
+              </div>
+            )
+          )}
+
+          <Button className="mt-2 w-full flex-col gap-0!" onClick={run} disabled={!!why || busyElsewhere}>
+            <span>{analysis ? 'Run again' : 'Run deep analysis'}</span>
+            {hasKey && <span className="text-sm font-normal normal-case tracking-normal">About 20 US cents</span>}
+          </Button>
+          {why && <p className="mt-1.5 text-sm">{why}</p>}
+          {!why && busyElsewhere && <p className="mt-1.5 text-sm">Another swing is being analysed. Try again when it’s done.</p>}
+          {!why && !hasKey && (
+            <p className="mt-1.5 text-sm text-pencil">
+              No API key: you still get the measurements. Marking the club and the coaching wait until you add a key in{' '}
+              <Link to="/settings" className="font-semibold text-course underline underline-offset-2">
+                Settings
+              </Link>
+              .
+            </p>
+          )}
+        </>
+      )}
+
+      {status?.kind === 'error' && runningClip !== clip.id && (
+        <p role="alert" className="mt-2 text-sm text-mark">
+          {status.message}
+        </p>
+      )}
     </Card>
   );
 }

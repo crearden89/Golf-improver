@@ -1,5 +1,6 @@
 import { CHECK_KEYS, type CheckKey } from '../ai/deepAnalysis/prompts';
 import { benchmarkFor, type Benchmark } from './deepBenchmarks';
+import type { DeepSwing } from './types';
 
 /** The golfer's number for each check, in the check's unit. */
 export type CheckValues = Record<CheckKey, number>;
@@ -109,4 +110,31 @@ export function whatsDifferent(best: CheckValues, worst: CheckValues): string {
     };
   }).sort((x, y) => Number(y.flips) - Number(x.flips) || Number(y.firm) - Number(x.firm) || y.size - x.size)[0];
   return `What’s different: ${DIFFERENCE_LINE[pick.key](short(pick.key, best[pick.key]), short(pick.key, worst[pick.key]))}`;
+}
+
+/**
+ * The timing chart in words (spec 12): the rhythm against the pros' 3 to 1, in whole numbers, as
+ * the session's report put it ("Pros swing down 3 times faster … You swing down 2 times faster").
+ */
+export function timingCaption(tempo: number): string {
+  const pros = 'Pros swing down 3 times faster than they swing back.';
+  if (tempo < 1) return `${pros} You swing down more slowly than you swing back.`;
+  const times = Math.round(tempo);
+  if (times <= 1) return `${pros} You swing down at about the same speed as you swing back.`;
+  const likeAPro = passesRule(benchmarkFor('tempo'), tempo) ? ', like a pro' : '';
+  return `${pros} You swing down about ${times} times faster${likeAPro}.`;
+}
+
+/**
+ * What was rough in this swing's measuring, in plain words for the results page (spec 4, 5.1 and
+ * 5.5). Hip turn is always rough and is tagged in the table instead.
+ */
+export function roughNotes(swing: Pick<DeepSwing, 'impactSource' | 'confidence'>): string[] {
+  const notes: string[] = [];
+  if (swing.impactSource === 'audio') notes.push('Impact is timed from the strike sound, because the ball wasn’t followed off the mat.');
+  else if (swing.impactSource === 'pose') notes.push('Impact is timed from your body, because there was no ball or strike sound to go by.');
+  else if (swing.confidence.impact === 'low') notes.push('The strike sound and the ball disagreed, so impact may be a frame or two out.');
+  if (swing.confidence.scale === 'low') notes.push('Two ways of measuring your size on the video disagreed, so the centimetres are rough.');
+  if (swing.confidence.level === 'low') notes.push('We couldn’t find the grass line to level the picture, so the angles are rough.');
+  return notes;
 }

@@ -46,17 +46,24 @@ function nextFrame(video: HTMLVideoElement, timeoutMs: number): Promise<number |
   });
 }
 
-/** The middle value, which ignores the odd dropped frame. */
-export function medianStep(times: number[]): number | null {
+/**
+ * The time between frames. spec 1 takes the median step, which ignores the odd dropped frame; the
+ * steps near the median are then averaged, because WebM stores frame times in whole milliseconds:
+ * a 30 fps clip steps 33, 34, 33 ms, the median alone gives 30.3 fps and every 33rd frame is read twice.
+ */
+export function typicalStep(times: number[]): number | null {
   const steps = times
     .slice(1)
     .map((t, i) => t - times[i])
     .filter((d) => d > 0)
     .sort((a, b) => a - b);
-  return steps.length ? steps[Math.floor(steps.length / 2)] : null;
+  if (!steps.length) return null;
+  const median = steps[Math.floor(steps.length / 2)];
+  const near = steps.filter((d) => Math.abs(d - median) <= median / 4);
+  return near.reduce((sum, d) => sum + d, 0) / near.length;
 }
 
-/** spec 1: play up to 1 s and take the median step between presented frames; else 30 fps. */
+/** spec 1: play up to 1 s and take the typical step between presented frames; else 30 fps. */
 async function measureFps(video: HTMLVideoElement): Promise<number> {
   if (!('requestVideoFrameCallback' in video)) return FALLBACK_FPS;
   const times: number[] = [];
@@ -73,12 +80,16 @@ async function measureFps(video: HTMLVideoElement): Promise<number> {
   } finally {
     video.pause();
   }
-  const step = medianStep(times);
+  const step = typicalStep(times);
   const fps = step ? 1 / step : FALLBACK_FPS;
   return fps >= 10 && fps <= 240 ? Math.round(fps * 100) / 100 : FALLBACK_FPS;
 }
 
-export async function openVideoFrames(blob: Blob): Promise<VideoFrames> {
+/**
+ * Open a clip for frame-by-frame capture. Pass the frame rate when it is already known (a saved
+ * analysis's), to skip the second of playback that measures it.
+ */
+export async function openVideoFrames(blob: Blob, knownFps?: number): Promise<VideoFrames> {
   const url = URL.createObjectURL(blob);
   const video = document.createElement('video');
   video.muted = true;
@@ -96,7 +107,7 @@ export async function openVideoFrames(blob: Blob): Promise<VideoFrames> {
   };
   try {
     await once(video, 'loadeddata');
-    const fps = await measureFps(video);
+    const fps = knownFps ?? (await measureFps(video));
     const scale = Math.min(1, MAX_LONG_SIDE_PX / Math.max(video.videoWidth, video.videoHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(video.videoWidth * scale);

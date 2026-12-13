@@ -94,6 +94,13 @@ describe('camera shake (spec 4)', () => {
     expect(blockMatch(ref, moved(7, -5), box)).toEqual([7, -5]);
     expect(blockMatch(ref, moved(-18, 12), box)).toEqual([-18, 12]);
   });
+  it('looks near the last shift first, and everywhere when the patch has jumped further', () => {
+    const box = { x0: 60, y0: 600, x1: 195, y1: 750 };
+    const ref = greyPatch(address, box);
+    expect(blockMatch(ref, moved(9, -4), box, [8, -3])).toEqual([9, -4]);
+    // 18 px from the last shift: past the nearby search, inside the ±40 px (at 1920 px tall) limit.
+    expect(blockMatch(ref, moved(-18, 12), box, [0, 0])).toEqual([-18, 12]);
+  });
   it('places the mat patch beside the ball, away from the golfer', () => {
     // Golfer to the right of the ball: the patch sits to the left. Sizes scale with frame height.
     const left = matPatchBox([371, 1473], { x0: 600, y0: 500, x1: 900, y1: 1700 }, 1080, 1920);

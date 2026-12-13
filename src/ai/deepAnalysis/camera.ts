@@ -140,28 +140,41 @@ export function greyPatch(img: ImageLike, box: Box): Patch {
 }
 
 /**
- * spec 4: how far the patch has moved in this frame, searching ±40 px (at 1920 px tall). Every
- * offset is tried exactly; only every 4th pixel of the patch is compared, which keeps it fast.
+ * spec 4: how far the patch has moved in this frame, trying every offset within ±40 px (at 1920 px
+ * tall) and comparing every 4th pixel of the patch. Offsets are tried ring by ring outwards from
+ * `around` (the last frame's shift), so the best match usually turns up first and every other
+ * offset gives up after a row or two: the same answer as trying them in any order, many times faster.
  */
-export function blockMatch(ref: Patch, img: ImageLike, box: Box = ref.box): Pt {
-  const search = Math.round((40 * img.height) / 1920);
+export function blockMatch(ref: Patch, img: ImageLike, box: Box = ref.box, around: Pt = [0, 0]): Pt {
+  const limit = Math.round((40 * img.height) / 1920);
   const w = box.x1 - box.x0;
   const h = box.y1 - box.y0;
+  // Grey levels of the whole area searched, worked out once rather than at every offset.
+  const gx0 = Math.max(0, box.x0 - limit);
+  const gy0 = Math.max(0, box.y0 - limit);
+  const gx1 = Math.min(img.width, box.x1 + limit);
+  const gy1 = Math.min(img.height, box.y1 + limit);
+  const gw = gx1 - gx0;
+  const grey = new Float32Array(Math.max(0, gw * (gy1 - gy0)));
+  for (let y = gy0; y < gy1; y++) for (let x = gx0; x < gx1; x++) grey[(y - gy0) * gw + x - gx0] = greyAt(img.data, (y * img.width + x) * 4);
+
+  const offsets: Pt[] = [];
+  for (let dy = -limit; dy <= limit; dy++)
+    for (let dx = -limit; dx <= limit; dx++) if (box.x0 + dx >= gx0 && box.x1 + dx <= gx1 && box.y0 + dy >= gy0 && box.y1 + dy <= gy1) offsets.push([dx, dy]);
+  const ring = (p: Pt) => Math.max(Math.abs(p[0] - around[0]), Math.abs(p[1] - around[1]));
+  offsets.sort((a, b) => ring(a) - ring(b));
+
   let best: Pt = [0, 0];
   let bestSad = Infinity;
-  for (let dy = -search; dy <= search; dy++) {
-    if (box.y0 + dy < 0 || box.y1 + dy > img.height) continue;
-    for (let dx = -search; dx <= search; dx++) {
-      if (box.x0 + dx < 0 || box.x1 + dx > img.width) continue;
-      let sad = 0;
-      for (let y = 0; y < h && sad < bestSad; y += 4) {
-        const row = (box.y0 + dy + y) * img.width + box.x0 + dx;
-        for (let x = 0; x < w; x += 4) sad += Math.abs(greyAt(img.data, (row + x) * 4) - ref.grey[y * w + x]);
-      }
-      if (sad < bestSad) {
-        bestSad = sad;
-        best = [dx, dy];
-      }
+  for (const [dx, dy] of offsets) {
+    let sad = 0;
+    for (let y = 0; y < h && sad < bestSad; y += 4) {
+      const row = (box.y0 + dy + y - gy0) * gw + box.x0 + dx - gx0;
+      for (let x = 0; x < w; x += 4) sad += Math.abs(grey[row + x] - ref.grey[y * w + x]);
+    }
+    if (sad < bestSad) {
+      bestSad = sad;
+      best = [dx, dy];
     }
   }
   return best;

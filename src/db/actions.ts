@@ -1,5 +1,5 @@
 import { db } from './db';
-import type { PracticeLog, Profile, Round, WeekPlan } from '../domain/types';
+import type { DeepAnalysis, PracticeLog, Profile, Round, WeekPlan } from '../domain/types';
 import { chooseFocus } from '../domain/focus';
 import { buildWeekPlan, isoDate, weekStartOf } from '../domain/planner';
 import { nextStage } from '../domain/stages';
@@ -74,6 +74,17 @@ export async function deleteClip(id: number) {
     await db.reviews.where('clipId').equals(id).delete();
     await db.analyses.where('clipId').equals(id).delete();
     await db.clips.delete(id);
+  });
+}
+
+/**
+ * Save a deep analysis. A clip keeps only its latest one: Run again replaces the
+ * earlier result (spec "User flow" 4), all or nothing.
+ */
+export async function saveAnalysis(analysis: DeepAnalysis): Promise<number> {
+  return db.transaction('rw', db.analyses, async () => {
+    await db.analyses.where('clipId').equals(analysis.clipId).delete();
+    return (await db.analyses.add(analysis)) as number;
   });
 }
 

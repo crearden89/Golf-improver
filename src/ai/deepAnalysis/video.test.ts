@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { medianStep, rmsPeakTime } from './video';
+import { typicalStep, rmsPeakTime } from './video';
 
 describe('frame rate from presented frames (spec 1)', () => {
   it('takes the middle step, so one dropped frame does not move it', () => {
     const t = [0, 1 / 30, 2 / 30, 4 / 30, 5 / 30, 6 / 30]; // frame 3 was dropped
-    expect(1 / medianStep(t)!).toBeCloseTo(30, 6);
+    expect(1 / typicalStep(t)!).toBeCloseTo(30, 6);
+  });
+  it('reads 30 fps from a WebM, whose frame times are whole milliseconds (33, 34, 33 ms…)', () => {
+    // Found running the whole pipeline in Chromium: the median step alone gave 33 ms, so 30.3 fps,
+    // and every 33rd frame was read twice.
+    const t = Array.from({ length: 24 }, (_, i) => Math.round((i * 1000) / 30) / 1000);
+    expect(1 / typicalStep(t)!).toBeCloseTo(30, 1);
+    const dropped = t.filter((_, i) => i !== 7);
+    expect(1 / typicalStep(dropped)!).toBeCloseTo(30, 1);
   });
   it('ignores repeated times and gives nothing for fewer than two frames', () => {
-    expect(medianStep([0.5, 0.5, 0.5])).toBeNull();
-    expect(medianStep([0.5])).toBeNull();
+    expect(typicalStep([0.5, 0.5, 0.5])).toBeNull();
+    expect(typicalStep([0.5])).toBeNull();
   });
 });
 

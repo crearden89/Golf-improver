@@ -1,7 +1,7 @@
 import type { HcpFactor } from './handicap';
 import type { CheckKey } from '../ai/deepAnalysis/prompts';
 import type { CheckResults } from './deepChecks';
-import type { Confidence, ImpactSource, Joint2D, Pt, SwingMeasures } from './deepMetrics';
+import type { Confidence, ImpactSource, Joint2D, MeasureValues, Pt, SwingMeasures } from './deepMetrics';
 
 export type Handedness = 'left' | 'right';
 
@@ -239,7 +239,7 @@ export interface DeepSwing {
   /** Clip frame numbers of the key moments; address is the first and last frame of the address window. */
   keyFrames: SwingMeasures['frames'] & { address: [number, number] };
   times: SwingMeasures['times'];
-  metrics: Omit<SwingMeasures, 'times' | 'frames' | 'impactSource' | 'impactConfidence'>;
+  metrics: MeasureValues;
   checks: CheckResults;
   score: number;
   /** Smoothed 2D landmarks in video pixels, not levelled, rounded to 0.1 px: one entry per window frame, for drawing. */

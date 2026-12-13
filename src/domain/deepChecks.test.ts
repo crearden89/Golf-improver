@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHECK_KEYS } from '../ai/deepAnalysis/prompts';
-import { countPassed, formatValue, judgeChecks, rankSwings, ruleText, whatsDifferent, type CheckValues } from './deepChecks';
+import type { DeepSwing } from './types';
+import { countPassed, formatValue, judgeChecks, rankSwings, roughNotes, ruleText, timingCaption, whatsDifferent, type CheckValues } from './deepChecks';
 
 /** A swing that passes all nine checks; each test moves one value. */
 const allPass: CheckValues = {
@@ -90,5 +91,42 @@ describe('best and worst swing (spec 6.9)', () => {
     const best = { ...allPass, downswingTime: 0.6, tempo: 2.4 };
     const worst = { ...allPass, downswingTime: 1.1, tempo: 2.4 };
     expect(whatsDifferent(best, worst)).toBe('What’s different: your best swing came down in 0.6 s, your worst in 1.1 s.');
+  });
+});
+
+describe('the timing chart in words (spec 12)', () => {
+  it('compares the rhythm with the pros in whole numbers a 12-year-old can read', () => {
+    expect(timingCaption(1.851)).toBe('Pros swing down 3 times faster than they swing back. You swing down about 2 times faster.');
+    expect(timingCaption(3.04)).toBe('Pros swing down 3 times faster than they swing back. You swing down about 3 times faster, like a pro.');
+    expect(timingCaption(2.6)).toBe('Pros swing down 3 times faster than they swing back. You swing down about 3 times faster, like a pro.');
+  });
+  it('says so plainly when the downswing is no faster than the backswing', () => {
+    expect(timingCaption(1.2)).toBe('Pros swing down 3 times faster than they swing back. You swing down at about the same speed as you swing back.');
+    expect(timingCaption(0.8)).toBe('Pros swing down 3 times faster than they swing back. You swing down more slowly than you swing back.');
+  });
+});
+
+describe('what was rough this time, in plain words (spec 4, 5.1 and 5.5)', () => {
+  const swing = (over: Partial<Pick<DeepSwing, 'impactSource' | 'confidence'>>) =>
+    ({ impactSource: 'ball', confidence: { level: 'normal', scale: 'normal', impact: 'normal' }, ...over }) as DeepSwing;
+  it('says nothing when every measure was sure', () => {
+    expect(roughNotes(swing({}))).toEqual([]);
+  });
+  it('explains where impact came from when the ball didn’t time it', () => {
+    expect(roughNotes(swing({ impactSource: 'audio', confidence: { level: 'normal', scale: 'normal', impact: 'low' } }))).toEqual([
+      'Impact is timed from the strike sound, because the ball wasn’t followed off the mat.',
+    ]);
+    expect(roughNotes(swing({ impactSource: 'pose', confidence: { level: 'normal', scale: 'normal', impact: 'low' } }))).toEqual([
+      'Impact is timed from your body, because there was no ball or strike sound to go by.',
+    ]);
+    expect(roughNotes(swing({ confidence: { level: 'normal', scale: 'normal', impact: 'low' } }))).toEqual([
+      'The strike sound and the ball disagreed, so impact may be a frame or two out.',
+    ]);
+  });
+  it('flags a rough size or tilt', () => {
+    expect(roughNotes(swing({ confidence: { level: 'low', scale: 'low', impact: 'normal' } }))).toEqual([
+      'Two ways of measuring your size on the video disagreed, so the centimetres are rough.',
+      'We couldn’t find the grass line to level the picture, so the angles are rough.',
+    ]);
   });
 });

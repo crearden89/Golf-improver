@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import Dexie from 'dexie';
 import { GolfDB, db, setSetting } from './db';
 import { exportBackup, importBackup } from './backup';
-import { deleteClip, saveRound } from './actions';
+import { deleteClip, saveAnalysis, saveRound } from './actions';
 import type { DeepAnalysis, DeepSwing, HoleEntry, Profile, Round, SwingClip } from '../domain/types';
 // Tests may read the golden files; the app never imports from docs/ (spec 13.1).
 import landmarksRaw from '../../docs/deep-analysis/golden/cam-2026-12-13.landmarks.json?raw';
@@ -156,6 +156,19 @@ describe('database version 3', () => {
   it('keeps the height on the profile', async () => {
     await db.profile.put({ ...profile, heightCm: 183 });
     expect((await db.profile.get('me'))?.heightCm).toBe(183);
+  });
+});
+
+describe('saving a deep analysis', () => {
+  it("replaces the clip's earlier analysis and leaves other clips' alone (spec user flow 4)", async () => {
+    await saveAnalysis(analysis(5));
+    await saveAnalysis(analysis(6));
+    const again = { ...analysis(5), createdAt: '2026-12-14T05:00:00.000Z' };
+    const id = await saveAnalysis(again);
+    const kept = await db.analyses.where('clipId').equals(5).toArray();
+    expect(kept.map((a) => a.createdAt)).toEqual(['2026-12-14T05:00:00.000Z']);
+    expect(kept[0].id).toBe(id);
+    expect(await db.analyses.where('clipId').equals(6).count()).toBe(1);
   });
 });
 

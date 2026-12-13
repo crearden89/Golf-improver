@@ -169,6 +169,12 @@ export const BENCHMARKS: readonly Benchmark[] = [
   },
 ];
 
+/**
+ * A pro's swing time for the timing chart (spec 11 and 12): the middle of the pro ranges above
+ * (back 0.75 to 0.9 s, down 0.25 to 0.3 s), which keeps the tour rhythm of 3 to 1.
+ */
+export const PRO_TIMING = { backswingS: 0.825, downswingS: 0.275 } as const;
+
 export function benchmarkFor(key: CheckKey): Benchmark {
   const b = BENCHMARKS.find((x) => x.key === key);
   if (!b) throw new Error(`No benchmark for ${key}`);

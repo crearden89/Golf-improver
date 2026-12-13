@@ -11,8 +11,10 @@ import {
   findSwingWindows,
   findUprightFrame,
   legsHeightPx,
+  MeasureError,
   measureSwing,
   poseImpactTime,
+  SlowMotionError,
   tooManyMissing,
   unwrapRad,
   uprightHeightAtAddress,
@@ -217,5 +219,14 @@ describe('impact without the ball (spec 5.5 and "Errors")', () => {
     // The golden swing read at 10 fps: the same frames, three times as long.
     const slow = { ...track, fps: 10, ballLastOnMatTime: track.ballLastOnMatTime! * 3, ballFirstGoneTime: track.ballFirstGoneTime! * 3, audioPeakTime: null };
     expect(() => measureSwing(slow)).toThrow('This looks like a slow-motion clip. Deep analysis needs normal speed. Film at normal speed and try again.');
+    // Its own kind of error: slow motion stops the whole run, even when another swing could be measured.
+    let caught: unknown;
+    try {
+      measureSwing(slow);
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(SlowMotionError);
+    expect(caught).toBeInstanceOf(MeasureError);
   });
 });

@@ -24,3 +24,8 @@ export function fmtNum(n: number | null, digits = 1): string {
   if (n === null || Number.isNaN(n)) return '–';
   return Number.isInteger(n) ? String(n) : n.toFixed(digits);
 }
+
+/** Keeps a number with its unit on one line ("0.3 s", "5 cm"), so a narrow column never strands the unit. */
+export function keepUnit(text: string): string {
+  return text.replace(/(\d) (s|cm)\b/g, '$1\u00a0$2');
+}

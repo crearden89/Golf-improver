@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db/db';
@@ -17,6 +18,10 @@ import Handicap, { PastScoreForm } from './screens/Handicap';
 import Courses from './screens/Courses';
 import Bag from './screens/Bag';
 import { IconBook, IconClub, IconFlag, IconLadder, IconScorecard } from './components/icons';
+
+// Deep analysis loads when it's opened, so the rest of the app stays small (like the coach review's import).
+const SwingAnalysis = lazy(() => import('./screens/SwingAnalysis'));
+const loading = <div className="p-8 text-center text-pencil">Loading…</div>;
 
 const NAV = [
   { to: '/', label: 'Today', Icon: IconBook },
@@ -51,6 +56,14 @@ export default function App() {
         <Route path="/swing/new" element={<SwingNew />} />
         <Route path="/swing/compare" element={<SwingCompare />} />
         <Route path="/swing/:id" element={<SwingClipView />} />
+        <Route
+          path="/swing/:id/analysis"
+          element={
+            <Suspense fallback={loading}>
+              <SwingAnalysis />
+            </Suspense>
+          }
+        />
         <Route path="/progress" element={<Progress />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/handicap" element={<Handicap />} />
