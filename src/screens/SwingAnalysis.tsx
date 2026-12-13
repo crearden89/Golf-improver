@@ -14,6 +14,7 @@ import { IconTick } from '../components/icons';
 import { DeepTable } from '../components/DeepTable';
 import { TimingChart } from '../components/TimingChart';
 import { TrackingStills } from '../components/TrackingStills';
+import { CoachPlayer } from '../components/CoachPlayer';
 import { fmtDate, fmtShort, plural } from '../format';
 
 /**
@@ -210,6 +211,13 @@ function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profil
         {clip.kind === 'video' && <TrackingStills key={index} blob={clip.blob} analysis={analysis} swing={swing} />}
         <p className="mt-1">Lines in the wrong place? Film again with your whole body in the frame.</p>
       </section>
+
+      {clip.kind === 'video' && (
+        <section>
+          <H2>Coach player</H2>
+          <CoachPlayer key={index} blob={clip.blob} analysis={analysis} swing={swing} swingNumber={index + 1} />
+        </section>
+      )}
 
       <section>
         <H2>You against the pros</H2>

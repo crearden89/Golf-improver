@@ -30,7 +30,7 @@ function round(date: string, perHole: number): Round {
 /** A saved analysis built from the golden swing's real numbers. */
 function analysis(clipId: number): DeepAnalysis {
   const track = JSON.parse(landmarksRaw) as SwingTrack;
-  const { times, frames, checks, score, impactSource, impactConfidence, ...metrics } = analyseSwing(track);
+  const { times, frames, checks, score, impactSource, impactConfidence, live, ...metrics } = analyseSwing(track);
   const swing: DeepSwing = {
     window: { startFrame: 0, endFrame: 861 },
     keyFrames: { ...frames, address: [294, 308] },
@@ -39,6 +39,7 @@ function analysis(clipId: number): DeepAnalysis {
     checks,
     score,
     frames: { left_wrist: [[812.3, 499.1], null] },
+    live,
     ball: { address: [371.1, 1473.2], track: [[371.1, 1473.2], null], colour: 'yellow' },
     ballFlight: [{ frame: 413, pos: [377, 1446] }],
     clubPath: null,

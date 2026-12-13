@@ -4,8 +4,11 @@ import { IconChevronLeft, IconChevronRight, IconRestart } from './icons';
 const FRAME = 1 / 30;
 const RATES = [0.25, 0.5, 1];
 
-/** Slow-motion and frame-step controls for one or more videos kept in step. */
-export function VideoControls({ videos }: { videos: RefObject<HTMLVideoElement | null>[] }) {
+/**
+ * Slow-motion and frame-step controls for one or more videos kept in step. startS is where "Back to
+ * start" goes (the coach player starts at the swing, not the clip); frameS is one frame of the clip.
+ */
+export function VideoControls({ videos, startS = 0, frameS = FRAME }: { videos: RefObject<HTMLVideoElement | null>[]; startS?: number; frameS?: number }) {
   const [rate, setRate] = useState(0.25);
   const [playing, setPlaying] = useState(false);
   const els = () => videos.map((v) => v.current).filter((v): v is HTMLVideoElement => !!v);
@@ -22,7 +25,7 @@ export function VideoControls({ videos }: { videos: RefObject<HTMLVideoElement |
     } else {
       list.forEach((v) => {
         v.playbackRate = rate;
-        if (v.ended) v.currentTime = 0;
+        if (v.ended) v.currentTime = startS;
         void v.play();
       });
       setPlaying(true);
@@ -39,7 +42,7 @@ export function VideoControls({ videos }: { videos: RefObject<HTMLVideoElement |
     setPlaying(false);
     els().forEach((v) => {
       v.pause();
-      v.currentTime = 0;
+      v.currentTime = startS;
     });
   };
 
@@ -52,10 +55,10 @@ export function VideoControls({ videos }: { videos: RefObject<HTMLVideoElement |
         <button type="button" className={btn} onClick={restart} aria-label="Back to start">
           <IconRestart className="text-2xl" />
         </button>
-        <button type="button" className={btn} onClick={() => step(-FRAME)} aria-label="Back one frame">
+        <button type="button" className={btn} onClick={() => step(-frameS)} aria-label="Back one frame">
           <IconChevronLeft className="text-lg" /> Frame
         </button>
-        <button type="button" className={btn} onClick={() => step(FRAME)} aria-label="Forward one frame">
+        <button type="button" className={btn} onClick={() => step(frameS)} aria-label="Forward one frame">
           Frame <IconChevronRight className="text-lg" />
         </button>
         <button type="button" className={`${base} border-course bg-course text-paper active:bg-course-dark`} onClick={toggle}>

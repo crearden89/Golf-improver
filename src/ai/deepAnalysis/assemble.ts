@@ -271,7 +271,7 @@ export async function measureWindow(capture: WindowCapture, clip: ClipFacts, io:
   const scale = combineScale(await uprightHeightPx(capture, clip, { ...look, track }, io), track.heightPxAtAddress);
   track.heightPxAtAddress = scale.heightPx;
 
-  const { times, frames, impactSource, impactConfidence, checks, score, ...metrics } = analyseSwing(track);
+  const { times, frames, impactSource, impactConfidence, checks, score, live, ...metrics } = analyseSwing(track);
   const finalAddress = addressFrames(track);
   const drawing: Partial<Record<Joint2D, (Pt | null)[]>> = {};
   for (const [j, s] of Object.entries(landmarks) as [Joint2D, (Pt | null)[]][]) drawing[j] = drawingSeries(s);
@@ -284,6 +284,7 @@ export async function measureWindow(capture: WindowCapture, clip: ClipFacts, io:
     checks,
     score,
     frames: drawing,
+    live,
     ball: { address: ballRef ? round1(ballRef) : null, track: balls.map((b) => (b ? round1(b) : null)), colour: seen ? capture.ballColour : null },
     ballFlight: [],
     clubPath: null,

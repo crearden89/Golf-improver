@@ -230,3 +230,39 @@ describe('impact without the ball (spec 5.5 and "Errors")', () => {
     expect(caught).toBeInstanceOf(MeasureError);
   });
 });
+
+describe('live numbers for the coach player (spec 11)', () => {
+  const m = measureSwing(track);
+  const n = track.cameraRollRad.length;
+  // Saved rounded to 0.1, so each can sit up to 0.05 from the unrounded key-moment value.
+  const near = (got: number, want: number) => expect(Math.abs(got - want)).toBeLessThanOrEqual(0.05 + 1e-9);
+  const span = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+  it('has one value per frame for each live number, rounded to 0.1', () => {
+    expect(Object.keys(m.live).sort()).toEqual(['headCm', 'hipTurnDeg', 'leadKneeDeg', 'spineDeg', 'trailKneeDeg']);
+    for (const series of Object.values(m.live)) {
+      expect(series).toHaveLength(n);
+      for (const v of series) expect(v).toBe(Math.round(v * 10) / 10);
+    }
+  });
+
+  it('never saves −0, which a backup file would bring back as 0', () => {
+    for (const series of Object.values(m.live)) expect(series.filter((v: number) => Object.is(v, -0))).toEqual([]);
+  });
+
+  it('agrees with the measures at the key moments', () => {
+    const { takeaway, top, impact } = m.frames;
+    const address = span(Math.round(m.times.addressWindow[0] * track.fps), Math.round(m.times.addressWindow[1] * track.fps));
+    const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+    near(m.live.spineDeg[top], m.spineDeg.top);
+    near(m.live.spineDeg[impact], m.spineDeg.impact);
+    near(mean(address.map((k) => m.live.spineDeg[k])), m.spineDeg.address);
+    near(m.live.leadKneeDeg[impact], m.leadKneeDeg.impact);
+    near(m.live.trailKneeDeg[top], m.trailKneeDeg.top);
+    near(Math.max(...span(takeaway, impact).map((k) => m.live.headCm[k])), m.headMaxCm);
+    near(m.live.headCm[impact], m.headAtImpactCm);
+    // Hip turn: + is turned back, − is open toward the target.
+    near(Math.max(...span(takeaway, top).map((k) => m.live.hipTurnDeg[k])), m.hipTurnBackDeg);
+    near(m.live.hipTurnDeg[impact], -m.hipsOpenAtImpactDeg);
+  });
+});

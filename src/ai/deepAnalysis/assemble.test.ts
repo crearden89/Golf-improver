@@ -202,6 +202,10 @@ describe('measuring one swing window (spec 4–7), golden clip', () => {
     expect(s.ball.address![1]).toBeCloseTo(atAddress.reduce((t, p) => t + p[1], 0) / atAddress.length, 1);
     expect(s.ballFlight).toEqual([]);
     expect(s.clubPath).toBeNull();
+    // spec 11: the live numbers, one per window frame, kept apart from the nine checks' values.
+    expect(s.live.spineDeg).toHaveLength(n);
+    expect(s.live.headCm[s.keyFrames.impact - goldenWindow.startFrame]).toBeCloseTo(s.metrics.headAtImpactCm, 1);
+    expect(s.metrics).not.toHaveProperty('live');
     // Without the sound, the ball alone sets impact, still with normal confidence.
     expect(s.times.audioImpactGap).toBeNull();
     expect(s.confidence.impact).toBe('normal');

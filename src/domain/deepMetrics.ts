@@ -102,10 +102,23 @@ export interface SwingMeasures {
   hipsOpenAtImpactDeg: number;
   trailKneeStraightenDeg: number;
   spineLossDeg: number;
+  /** spec 11: the coach player's numbers on every frame of the track. */
+  live: LiveSeries;
 }
 
-/** The measures without the times and frames: what a saved swing keeps as its metrics. */
-export type MeasureValues = Omit<SwingMeasures, 'times' | 'frames' | 'impactSource' | 'impactConfidence'>;
+/** spec 11: live numbers for the coach player, one per frame, from the levelled points, rounded to 0.1. */
+export interface LiveSeries {
+  spineDeg: number[];
+  leadKneeDeg: number[];
+  trailKneeDeg: number[];
+  /** How far the head is from where it was at address. */
+  headCm: number[];
+  /** + turned back, − open toward the target. Rough, like every hip number (spec 6). */
+  hipTurnDeg: number[];
+}
+
+/** The measures without the times, frames and live series: what a saved swing keeps as its metrics. */
+export type MeasureValues = Omit<SwingMeasures, 'times' | 'frames' | 'impactSource' | 'impactConfidence' | 'live'>;
 
 export interface SwingResult extends SwingMeasures {
   checks: CheckResults;
@@ -352,6 +365,18 @@ export function measureSwing(t: SwingTrack): SwingMeasures {
   const hipTurnBackDeg = Math.max(...range(iTa, iTop + 1).map((k) => dir * yawRel[k]));
   const hipsOpenAtImpactDeg = -dir * yawRel[iImp];
 
+  // spec 11: the same numbers on every frame, for the coach player's live panel.
+  // Rounded to 0.1 to keep the saved analysis small; −0 becomes 0, as it would in a backup file.
+  const r1 = (x: number) => Math.round(x * 10) / 10 + 0;
+  const every = range(0, N);
+  const live: LiveSeries = {
+    spineDeg: every.map((k) => r1(spine(k))),
+    leadKneeDeg: every.map((k) => r1(knee('lead', k))),
+    trailKneeDeg: every.map((k) => r1(knee('trail', k))),
+    headCm: every.map((k) => r1(headCm(k))),
+    hipTurnDeg: every.map((k) => r1(dir * yawRel[k])),
+  };
+
   const backswingS = (iTop - iTa) / fps;
   const downswingS = tImp - clipS(iDs);
   return {
@@ -382,6 +407,7 @@ export function measureSwing(t: SwingTrack): SwingMeasures {
     hipsOpenAtImpactDeg,
     trailKneeStraightenDeg: trailKneeDeg.address - trailKneeDeg.top,
     spineLossDeg: spineDeg.address - spineDeg.impact,
+    live,
   };
 }
 

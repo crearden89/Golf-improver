@@ -95,14 +95,21 @@ function anchor(points: Partial<Record<Joint2D, Pt>>, a: Anchor): Pt | undefined
   return points[a];
 }
 
+/** A frame pixel's place on the canvas. */
+const toCanvas = (p: Pt, view: View): Pt => [p[0] * view.scale + view.dx, p[1] * view.scale + view.dy];
+
 /**
- * Draw the golfer's lines and joint dots (spec 11). Sizes are set for a 1920 px tall frame and
- * scaled with it, so a still and the full-screen player look alike.
+ * Canvas pixels per pixel of a 1920 px tall frame. Sizes below are set for a 1920 px frame, as the
+ * session's coach video (render.py), and scale with it, so a still and the player look alike.
+ * weight thickens everything for a video shown small on a phone.
  */
-export function drawBody(ctx: CanvasRenderingContext2D, points: Partial<Record<Joint2D, Pt>>, h: Handedness, view: View, frameHeight: number): void {
-  const unit = (frameHeight / 1920) * view.scale;
+const unitFor = (view: View, frameHeight: number, weight: number) => (frameHeight / 1920) * view.scale * weight;
+
+/** Draw the golfer's lines and joint dots (spec 11). */
+export function drawBody(ctx: CanvasRenderingContext2D, points: Partial<Record<Joint2D, Pt>>, h: Handedness, view: View, frameHeight: number, weight = 1): void {
+  const unit = unitFor(view, frameHeight, weight);
   const width = Math.max(1.5, 7 * unit);
-  const at = (p: Pt): Pt => [p[0] * view.scale + view.dx, p[1] * view.scale + view.dy];
+  const at = (p: Pt): Pt => toCanvas(p, view);
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -173,9 +180,9 @@ function markColour(): string {
 }
 
 /** spec 11: a red ring on the ball while it sits on the mat. */
-export function drawBallRing(ctx: CanvasRenderingContext2D, ball: Pt, view: View, frameHeight: number): void {
-  const unit = (frameHeight / 1920) * view.scale;
-  const [x, y] = [ball[0] * view.scale + view.dx, ball[1] * view.scale + view.dy];
+export function drawBallRing(ctx: CanvasRenderingContext2D, ball: Pt, view: View, frameHeight: number, weight = 1): void {
+  const unit = unitFor(view, frameHeight, weight);
+  const [x, y] = toCanvas(ball, view);
   ctx.save();
   for (const [colour, width] of [
     [OVERLAY_COLOURS.outline, Math.max(2.5, 7 * unit)],
@@ -187,5 +194,118 @@ export function drawBallRing(ctx: CanvasRenderingContext2D, ball: Pt, view: View
     ctx.arc(x, y, Math.max(5, 22 * unit), 0, Math.PI * 2);
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+function tracePath(ctx: CanvasRenderingContext2D, points: Pt[], view: View): void {
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const [x, y] = toCanvas(p, view);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+}
+
+/** A line with a soft glow: wide see-through strokes under a solid one, cheaper on a phone than a canvas shadow. */
+function glowLine(ctx: CanvasRenderingContext2D, points: Pt[], view: View, unit: number, strokes: readonly (readonly [width: number, alpha: number])[], opacity: number): void {
+  for (const [w, a] of strokes) {
+    ctx.globalAlpha = a * opacity;
+    ctx.lineWidth = Math.max(1, w * unit);
+    tracePath(ctx, points, view);
+    ctx.stroke();
+  }
+}
+
+/**
+ * spec 11: the clubhead's path as a bright lime line with a soft glow, and a dot on the clubhead
+ * now. Each stretch the club was seen is its own line (spec 8: never a curve across a gap).
+ * opacity fades it out after the finish.
+ */
+export function drawClubPath(
+  ctx: CanvasRenderingContext2D,
+  club: { lines: Pt[][]; head: Pt | null },
+  view: View,
+  frameHeight: number,
+  opacity = 1,
+  weight = 1,
+): void {
+  if (opacity <= 0) return;
+  const unit = unitFor(view, frameHeight, weight);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = OVERLAY_COLOURS.club;
+  for (const line of club.lines) {
+    if (line.length >= 2)
+      glowLine(
+        ctx,
+        line,
+        view,
+        unit,
+        [
+          [23, 0.18],
+          [13, 0.35],
+          [6, 1],
+        ],
+        opacity,
+      );
+  }
+  if (club.head) {
+    const [x, y] = toCanvas(club.head, view);
+    ctx.globalAlpha = opacity;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(3, 11 * unit), 0, Math.PI * 2);
+    ctx.fillStyle = OVERLAY_COLOURS.club;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, 3 * unit);
+    ctx.strokeStyle = OVERLAY_COLOURS.outline;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** spec 11: the white burst ring at the ball at impact, growing and fading through its 0.4 s (progress 0 to 1). */
+export function drawBurst(ctx: CanvasRenderingContext2D, ball: Pt, progress: number, view: View, frameHeight: number, weight = 1): void {
+  const unit = unitFor(view, frameHeight, weight);
+  const [x, y] = toCanvas(ball, view);
+  ctx.save();
+  ctx.globalAlpha = 0.9 * Math.max(0, 1 - progress);
+  ctx.strokeStyle = OVERLAY_COLOURS.back;
+  ctx.lineWidth = Math.max(1.5, 6 * unit);
+  ctx.beginPath();
+  ctx.arc(x, y, Math.max(5, (26 + 57 * progress) * unit), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * spec 11: the red launch line from the ball along its flight so far, with a soft glow and a dot
+ * on the ball now. Nothing until the ball has been seen in the air. opacity fades it with the club path.
+ */
+export function drawLaunchLine(ctx: CanvasRenderingContext2D, points: Pt[], view: View, frameHeight: number, opacity = 1, weight = 1): void {
+  if (points.length < 2 || opacity <= 0) return;
+  const unit = unitFor(view, frameHeight, weight);
+  const red = markColour();
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = red;
+  glowLine(
+    ctx,
+    points,
+    view,
+    unit,
+    [
+      [17, 0.3],
+      [6, 1],
+    ],
+    opacity,
+  );
+  const [x, y] = toCanvas(points[points.length - 1], view);
+  ctx.globalAlpha = opacity;
+  ctx.fillStyle = red;
+  ctx.beginPath();
+  ctx.arc(x, y, Math.max(2.5, 10 * unit), 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }

@@ -1,7 +1,7 @@
 import type { HcpFactor } from './handicap';
 import type { CheckKey } from '../ai/deepAnalysis/prompts';
 import type { CheckResults } from './deepChecks';
-import type { Confidence, ImpactSource, Joint2D, MeasureValues, Pt, SwingMeasures } from './deepMetrics';
+import type { Confidence, ImpactSource, Joint2D, LiveSeries, MeasureValues, Pt, SwingMeasures } from './deepMetrics';
 
 export type Handedness = 'left' | 'right';
 
@@ -244,6 +244,8 @@ export interface DeepSwing {
   score: number;
   /** Smoothed 2D landmarks in video pixels, not levelled, rounded to 0.1 px: one entry per window frame, for drawing. */
   frames: Partial<Record<Joint2D, (Pt | null)[]>>;
+  /** spec 11: the coach player's live numbers, one per window frame. */
+  live: LiveSeries;
   /** The ball on the mat: where it sat at address, and per window frame where it was seen (null when not). */
   ball: { address: Pt | null; track: (Pt | null)[]; colour: 'yellow' | 'white' | 'tapped' | null };
   /** spec 7: the ball in the air just after impact; drawn only with 2 or more points. */
