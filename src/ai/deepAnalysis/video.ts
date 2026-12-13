@@ -102,6 +102,10 @@ export async function openVideoFrames(blob: Blob, knownFps?: number): Promise<Vi
   document.body.appendChild(video);
   const close = () => {
     video.pause();
+    // Taking the element out of the page doesn't stop it loading: it would go on asking for the
+    // released URL (and keep a video decoder busy on a phone). Dropping the source and calling load() stops it.
+    video.removeAttribute('src');
+    video.load();
     video.remove();
     URL.revokeObjectURL(url);
   };
