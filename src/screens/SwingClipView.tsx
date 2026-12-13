@@ -285,7 +285,7 @@ function DeepAnalysisCard({ clip, profile, hasKey }: { clip: SwingClip & { id: n
     // spec "User flow" 4: a clip keeps its latest analysis; running again replaces it after a confirm.
     if (analysis && !confirm('Run deep analysis again? This replaces the results you have now.')) return;
     clearRunStatus(clip.id);
-    if (startDeepRun({ clip, heightCm, handedness: profile.handedness })) navigate(`/swing/${clip.id}/analysis`);
+    if (startDeepRun({ clip, heightCm, handedness: profile.handedness, stage: profile.stageReached })) navigate(`/swing/${clip.id}/analysis`);
   }
 
   const best = analysis ? Math.max(...analysis.swings.map((s) => s.score)) : 0;

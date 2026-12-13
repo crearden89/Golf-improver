@@ -1,14 +1,16 @@
-import { useState, useSyncExternalStore, type MouseEvent } from 'react';
+import { useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/db';
-import type { DeepAnalysis, DeepSwing, Profile, SwingClip } from '../domain/types';
+import { db, getSetting } from '../db/db';
+import { addDrillToWeek } from '../db/actions';
+import type { DeepAnalysis, DeepCoaching, DeepSwing, Profile, SwingClip } from '../domain/types';
+import { DRILLS } from '../domain/drills';
 import { checkValues } from '../domain/deepMetrics';
 import { rankSwings, roughNotes, whatsDifferent } from '../domain/deepChecks';
 import { whyNoDeepAnalysis } from '../domain/deepEligibility';
-import { BENCHMARK_NOTE, BENCHMARK_SOURCES, BENCHMARKS_RETRIEVED } from '../domain/deepBenchmarks';
+import { BENCHMARK_NOTE, BENCHMARK_SOURCES, BENCHMARKS_RETRIEVED, benchmarkFor } from '../domain/deepBenchmarks';
 import { STEPS, type BallPrompt, type RunProgress } from '../ai/deepAnalysis/run';
-import { activeRunClipId, answerBall, cancelDeepRun, clearRunStatus, runStatus, startDeepRun, subscribe } from '../ai/deepAnalysis/runStore';
+import { activeRunClipId, answerBall, cancelDeepRun, clearRunStatus, finishDeepRun, runStatus, startDeepRun, subscribe } from '../ai/deepAnalysis/runStore';
 import { Button, Card, H2, Label, Page, Pill } from '../components/ui';
 import { IconTick } from '../components/icons';
 import { DeepTable } from '../components/DeepTable';
@@ -42,7 +44,7 @@ export default function SwingAnalysis() {
     // spec "User flow" 4: a clip keeps its latest analysis; running again replaces it after a confirm.
     if (analysis && !confirm('Run deep analysis again? This replaces the results you have now.')) return;
     clearRunStatus(clipId);
-    startDeepRun({ clip: { ...clip, id: clip.id }, heightCm: profile.heightCm, handedness: profile.handedness });
+    startDeepRun({ clip: { ...clip, id: clip.id }, heightCm: profile.heightCm, handedness: profile.handedness, stage: profile.stageReached });
   }
 
   return (
@@ -153,7 +155,9 @@ function BallTap({ prompt }: { prompt: BallPrompt }) {
 
 function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profile; analysis: DeepAnalysis }) {
   const ranks = rankSwings(analysis.swings.map((s) => ({ values: checkValues(s.metrics), checks: s.checks })));
-  const [picked, setPicked] = useState(ranks?.best ?? 0);
+  // The Claude steps look at this swing (spec 6.9), and the page opens on it.
+  const best = ranks?.best ?? 0;
+  const [picked, setPicked] = useState(best);
   const index = Math.min(picked, analysis.swings.length - 1);
   const swing = analysis.swings[index];
   const notes = roughNotes(swing);
@@ -231,12 +235,109 @@ function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profil
       </section>
 
       <section>
-        <H2>Club path and coaching</H2>
-        <ClaudeSteps analysis={analysis} swing={swing} bestNumber={(ranks?.best ?? 0) + 1} />
+        <H2>Your coaching</H2>
+        {analysis.coaching &&
+          (index === best ? (
+            <CoachingText coaching={analysis.coaching} />
+          ) : (
+            <p className="mb-2">Your coaching is for your best swing, swing {best + 1}. Pick it above to read it.</p>
+          ))}
+        <ClaudeSteps analysis={analysis} swing={swing} bestNumber={best + 1} />
+        {clip.id !== undefined && <FinishWhenOnline clip={{ ...clip, id: clip.id }} profile={profile} analysis={analysis} />}
       </section>
 
       <Sources analysis={analysis} profile={profile} swingIndex={index} />
     </>
+  );
+}
+
+/**
+ * spec "User flow" 3.6–3.7 and spec 10: the coaching as Claude wrote it, shown only once the code
+ * checked it against the numbers (validateCoaching).
+ */
+function CoachingText({ coaching }: { coaching: DeepCoaching }) {
+  const { strongPoints, mainFix, drills, howToCheck, styleMatch } = coaching;
+  return (
+    <div className="space-y-4">
+      <div>
+        <Label>What you do well</Label>
+        <ul className="mt-1 space-y-2">
+          {strongPoints.map((p) => (
+            <li key={p.checkKey} className="flex gap-2.5">
+              <IconTick className="mt-0.5 shrink-0 text-xl text-course" />
+              <span>
+                <span className="sr-only">Passed: </span>
+                <span className="font-semibold">{p.title}</span>
+                <span className="block">{p.text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="border-l-[3px] border-highlight pl-3">
+        <Label className="text-course">Your one fix</Label>
+        <p className="font-display text-xl font-semibold uppercase leading-tight tracking-wide">{mainFix.title}</p>
+        <p className="mt-1">{mainFix.text}</p>
+        <p className="mt-1 text-sm text-pencil">From the check “{benchmarkFor(mainFix.checkKey).label}”.</p>
+      </div>
+      <div>
+        <Label>Drills for next week</Label>
+        <ol className="mt-1 space-y-3">
+          {drills.map((d, i) => (
+            <DrillItem key={`${i}-${d.name}`} drill={d} number={i + 1} />
+          ))}
+        </ol>
+      </div>
+      <div>
+        <Label>How to tell it’s working</Label>
+        <p className="mt-1">{howToCheck}</p>
+      </div>
+      <div>
+        <Label>Style match</Label>
+        {styleMatch.player.toLowerCase() === 'none' ? (
+          <p className="mt-1">No tour player’s swing is a clear match by these numbers.</p>
+        ) : (
+          <p className="mt-1">
+            <span className="font-semibold">{styleMatch.player}</span>. {styleMatch.why}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** spec "User flow" 3.6: a drill, with Add to this week when it's one of the app's library drills. */
+function DrillItem({ drill, number }: { drill: DeepCoaching['drills'][number]; number: number }) {
+  const lib = DRILLS.find((d) => d.id === drill.libraryDrillId);
+  const [added, setAdded] = useState(false);
+  return (
+    <li className="flex gap-3">
+      <span className="w-4 shrink-0 font-display text-lg font-bold leading-snug text-mark">{number}</span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{drill.name}</p>
+        <p>{drill.how}</p>
+        <p className="text-sm text-pencil">{drill.reps}</p>
+        {lib && (
+          <Button
+            variant="secondary"
+            className="mt-2 w-full"
+            disabled={added}
+            onClick={async () => {
+              await addDrillToWeek(lib.id);
+              setAdded(true);
+            }}
+          >
+            {added ? (
+              <>
+                <IconTick className="text-xl" /> Added “{lib.name}” to this week
+              </>
+            ) : (
+              `Add to this week: “${lib.name}”`
+            )}
+          </Button>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -262,10 +363,64 @@ function ClaudeSteps({ analysis, swing, bestNumber }: { analysis: DeepAnalysis; 
       </p>
     );
   }
+  let coachLine: ReactNode = null;
+  if (coach.status === 'failed' && coach.message) coachLine = <p>{coach.message}</p>;
+  else if (coach.status === 'pending' && coach.message) {
+    coachLine = (
+      <p role="alert" className="text-mark">
+        Writing your coaching didn’t work: {coach.message}
+      </p>
+    );
+  } else if (coach.status === 'pending') coachLine = <p className="text-pencil">Writing your coaching uses Claude. It hasn’t run for this analysis yet.</p>;
   return (
-    <div className="space-y-1.5">
+    <div className="mt-3 space-y-1.5">
       {clubLine}
-      <p className="text-pencil">{coach.status === 'done' ? 'Your coaching is written.' : 'Writing your coaching uses Claude. It hasn’t run for this analysis yet.'}</p>
+      {coachLine}
+      {analysis.costCents > 0 && <p className="text-sm text-pencil">Claude cost about US{analysis.costCents}¢ for this analysis.</p>}
+    </div>
+  );
+}
+
+function subscribeOnline(onChange: () => void) {
+  window.addEventListener('online', onChange);
+  window.addEventListener('offline', onChange);
+  return () => {
+    window.removeEventListener('online', onChange);
+    window.removeEventListener('offline', onChange);
+  };
+}
+
+/** spec "User flow" 2: run the Claude steps still pending, from the saved swings (no tracking again). */
+function FinishWhenOnline({ clip, profile, analysis }: { clip: SwingClip & { id: number }; profile: Profile; analysis: DeepAnalysis }) {
+  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
+  const hasKey = useLiveQuery(async () => !!(await getSetting('anthropicApiKey')), []);
+  const runningClip = useSyncExternalStore(subscribe, activeRunClipId);
+  if (analysis.club.status !== 'pending' && analysis.coach.status !== 'pending') return null;
+  const why = !online ? 'You’re offline. Connect to the internet first.' : runningClip !== null ? 'Another swing is being analysed. Try again when it’s done.' : null;
+  return (
+    <div className="mt-3">
+      <Button
+        className="w-full flex-col gap-0!"
+        disabled={!hasKey || why !== null}
+        onClick={() => {
+          clearRunStatus(clip.id);
+          finishDeepRun({ analysis, clip, stage: profile.stageReached });
+        }}
+      >
+        <span>Finish when online</span>
+        <span className="text-sm font-normal normal-case tracking-normal">{analysis.club.status === 'pending' ? 'About 20 US cents' : 'A few US cents'}</span>
+      </Button>
+      {hasKey === false ? (
+        <p className="mt-1.5 text-sm">
+          Add your Anthropic API key in{' '}
+          <Link to="/settings" className="font-semibold text-course underline underline-offset-2">
+            Settings
+          </Link>{' '}
+          first.
+        </p>
+      ) : (
+        <p className="mt-1.5 text-sm text-pencil">{why ?? 'Claude gets still pictures of your swing and its numbers, never the video.'}</p>
+      )}
     </div>
   );
 }

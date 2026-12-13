@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { DeepAnalysis } from '../../domain/types';
 import type { Pt } from '../../domain/deepMetrics';
 import { ReviewError } from '../reviewMeta';
-import type { RunInput } from './run';
-import { answerBall, cancelDeepRun, clearRunStatus, runStatus, startDeepRun, subscribe, type RunDeps } from './runStore';
+import type { FinishInput, RunInput } from './run';
+import { answerBall, cancelDeepRun, clearRunStatus, finishDeepRun, runStatus, startDeepRun, subscribe, type RunDeps } from './runStore';
 
 const clip = { id: 7, blob: new Blob(), kind: 'video', angle: 'downTheLine' } as RunInput['clip'];
-const input = { clip, heightCm: 175, handedness: 'left' as const };
+const input = { clip, heightCm: 175, handedness: 'left' as const, stage: 2 as const };
 const analysis = { clipId: 7, swings: [] } as unknown as DeepAnalysis;
 
 /** A run the test steps through by hand: it reports progress, may ask for the ball, then ends. */
@@ -29,6 +29,9 @@ function manualRun() {
       return 1;
     },
     apiKey: async () => null,
+    finish: async () => async () => {
+      throw new Error('not used');
+    },
   };
   return { deps, saved, input: () => seen, finish: (a: DeepAnalysis) => finish(a), fail: (e: unknown) => fail(e) };
 }
@@ -122,5 +125,46 @@ describe('running Deep analysis in the background (spec "User flow" 2)', () => {
     expect(m.saved).toEqual([]);
     // Free for the next run.
     expect(startDeepRun(input, manualRun().deps)).toBe(true);
+  });
+});
+
+describe('Finish when online (spec "User flow" 2)', () => {
+  const pending = { status: 'pending', model: null, inputTokens: 0, outputTokens: 0 } as const;
+  const stored = { id: 3, clipId: 7, swings: [], club: { status: 'done', model: 'm', inputTokens: 1, outputTokens: 1 }, coach: pending } as unknown as DeepAnalysis;
+  const finished = { ...stored, coach: { status: 'done', model: 'm', inputTokens: 1, outputTokens: 1 } } as DeepAnalysis;
+
+  it('runs the pending Claude steps in the background with the saved key, shows them, and saves the result', async () => {
+    let seen!: FinishInput;
+    let done!: (a: DeepAnalysis) => void;
+    const saved: DeepAnalysis[] = [];
+    const deps: RunDeps = {
+      ...manualRun().deps,
+      apiKey: async () => 'test-key',
+      save: async (a) => {
+        saved.push(a);
+        return 3;
+      },
+      finish: async () => (i) => {
+        seen = i;
+        return new Promise<DeepAnalysis>((res) => {
+          done = res;
+        });
+      },
+    };
+    expect(finishDeepRun({ analysis: stored, clip, stage: 2 }, deps)).toBe(true);
+    // Only the coaching is pending here, so it starts at step 6.
+    expect(runStatus(7)).toEqual({ kind: 'running', progress: { step: 'write' } });
+    await tick();
+    expect(seen).toMatchObject({ analysis: stored, clip, stage: 2, apiKey: 'test-key' });
+    seen.onProgress({ step: 'write' });
+    done(finished);
+    await tick();
+    expect(saved).toEqual([finished]);
+    expect(runStatus(7)).toBeUndefined();
+  });
+
+  it('waits its turn behind a running analysis', async () => {
+    expect(startDeepRun(input, manualRun().deps)).toBe(true);
+    expect(finishDeepRun({ analysis: stored, clip, stage: 2 }, manualRun().deps)).toBe(false);
   });
 });

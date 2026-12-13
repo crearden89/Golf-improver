@@ -4,6 +4,7 @@
  * changes (ruling 4). Only the gridded stills and the words are sent, never the video.
  */
 import Anthropic from '@anthropic-ai/sdk';
+import { transformJSONSchema } from '@anthropic-ai/sdk/lib/transform-json-schema';
 import { REVIEW_MODEL, ReviewError } from '../reviewMeta';
 
 export interface ClaudeCall {
@@ -45,7 +46,9 @@ export async function askClaude(call: ClaudeCall): Promise<ClaudeReply> {
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
         thinking: { type: 'adaptive' },
-        output_config: { effort: 'medium', format: { type: 'json_schema', schema: call.schema } },
+        // Structured outputs answer 400 to rules such as "exactly 2 items" (COACH_SCHEMA), so the SDK's
+        // transform moves them into the field's description; the code checks them (spec 10).
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: transformJSONSchema(call.schema) } },
         system: call.system,
         messages: [{ role: 'user', content: [...images, { type: 'text', text: call.text }] }],
       },

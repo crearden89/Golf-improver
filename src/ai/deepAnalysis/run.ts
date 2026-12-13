@@ -7,7 +7,7 @@
  * few pixels the later steps need, then dropped. The tap prompt, the upright frame and the ball
  * flight capture their frames again when they're needed.
  */
-import type { DeepAnalysis, DeepSwing, Handedness, SwingClip } from '../../domain/types';
+import type { DeepAnalysis, DeepSwing, Handedness, StageId, SwingClip } from '../../domain/types';
 import { MeasureError, NO_SWING, findSwingWindows, type CoarseSample, type Pt, type SwingWindow } from '../../domain/deepMetrics';
 import { ReviewError } from '../reviewMeta';
 import { createPoseSource, type PoseFrame, type PoseSource } from './pose';
@@ -15,7 +15,8 @@ import { openVideoFrames, readAudio, type VideoFrames } from './video';
 import { blockMatch, grassLine, greyPatch, matPatchBox, type Box, type ImageLike, type Patch } from './camera';
 import { ballAtTap, colourTest, findFlightPoint, pickAddressBall, trackBall, type ColourTest } from './ball';
 import { fallbackMatBox, golferBox, keepMeasured, measureWindow, tapFrame, type ClipFacts, type FrameCapture, type WindowCapture } from './assemble';
-import { PENDING_STEP, markClub } from './claudeSteps';
+import { finishPending, markClub, writeCoach, type ClubFound } from './claudeSteps';
+import type { CoachWritten } from './coachWriter';
 
 /** Raised whenever the measuring changes, so older results can be told apart. */
 export const PIPELINE_VERSION = 1;
@@ -51,6 +52,8 @@ export interface RunInput {
   clip: SwingClip & { id: number };
   heightCm: number;
   handedness: Handedness;
+  /** The golfer's stage, for the coaching's words (spec 10). */
+  stage: StageId;
   /** The Claude key from Settings, or null: the Claude steps then wait for Finish when online. */
   apiKey: string | null;
   signal: AbortSignal;
@@ -58,6 +61,8 @@ export interface RunInput {
   /** spec 7: the ball wasn't found at address; the tap in frame pixels, or null when the golfer skips. */
   askForBall(prompt: BallPrompt): Promise<Pt | null>;
 }
+
+const VIDEO_UNREADABLE = 'We couldn’t read this video on this phone. Try filming it again.';
 
 const mid = (a: Pt | undefined, b: Pt | undefined): Pt | null => (a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : null);
 const round1 = (p: Pt): Pt => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
@@ -77,6 +82,81 @@ async function keepAwake(): Promise<WakeLockSentinel | null> {
   }
 }
 
+/** spec "User flow" 2: Finish when online, for an analysis saved with Claude steps pending. */
+export interface FinishInput {
+  analysis: DeepAnalysis;
+  clip: SwingClip & { id: number };
+  stage: StageId;
+  apiKey: string | null;
+  signal: AbortSignal;
+  onProgress(p: RunProgress): void;
+}
+
+export async function finishDeepAnalysis(input: FinishInput): Promise<DeepAnalysis> {
+  const awake = await keepAwake();
+  // Opened only if the club still needs marking. The saved frame rate keeps the frame numbers the same as the first run's.
+  const opened: { video: VideoFrames | null } = { video: null };
+  try {
+    const work = claudeWork({
+      clip: input.clip,
+      handedness: input.analysis.inputs.handedness,
+      stage: input.stage,
+      signal: input.signal,
+      onProgress: input.onProgress,
+      video: async () => {
+        if (!opened.video) {
+          try {
+            opened.video = await openVideoFrames(input.clip.blob, input.analysis.inputs.fps);
+          } catch {
+            throw new ReviewError(VIDEO_UNREADABLE);
+          }
+        }
+        return opened.video;
+      },
+    });
+    return await finishPending({ analysis: input.analysis, apiKey: input.apiKey, online: navigator.onLine, ...work });
+  } finally {
+    opened.video?.close();
+    void awake?.release().catch(() => {});
+  }
+}
+
+/**
+ * The two Claude steps' work (spec 8 and 10), shared by the first run and Finish when online. The
+ * Claude code loads only when a step runs, like the AI coach review. Claude gets gridded stills of
+ * the best swing and its numbers in words, never the video.
+ */
+function claudeWork(o: {
+  clip: SwingClip;
+  handedness: Handedness;
+  stage: StageId;
+  signal: AbortSignal;
+  onProgress(p: RunProgress): void;
+  video(): Promise<VideoFrames>;
+}): { locate(swing: DeepSwing, apiKey: string): Promise<ClubFound>; write(swing: DeepSwing, apiKey: string): Promise<CoachWritten> } {
+  return {
+    locate: async (swing, apiKey) => {
+      o.onProgress({ step: 'club' });
+      const video = await o.video();
+      const { locateClub } = await import('./clubLocator');
+      return locateClub({
+        apiKey,
+        video,
+        swing,
+        handedness: o.handedness,
+        signal: o.signal,
+        onFrame: (done, total) => o.onProgress({ step: 'club', done, total }),
+        onSend: () => o.onProgress({ step: 'club' }),
+      });
+    },
+    write: async (swing, apiKey) => {
+      o.onProgress({ step: 'write' });
+      const { coachInput, writeCoaching } = await import('./coachWriter');
+      return writeCoaching({ apiKey, input: coachInput(swing, o.clip, { handedness: o.handedness, stage: o.stage }), checks: swing.checks, signal: o.signal });
+    },
+  };
+}
+
 /** Run Deep analysis on a clip. Throws ReviewError with words the golfer can act on, or an AbortError on Cancel. */
 export async function runDeepAnalysis(input: RunInput): Promise<DeepAnalysis> {
   const { clip, signal, onProgress } = input;
@@ -91,7 +171,7 @@ export async function runDeepAnalysis(input: RunInput): Promise<DeepAnalysis> {
     try {
       video = await openVideoFrames(clip.blob);
     } catch {
-      throw new ReviewError('We couldn’t read this video on this phone. Try filming it again.');
+      throw new ReviewError(VIDEO_UNREADABLE);
     }
     try {
       pose = await createPoseSource();
@@ -165,41 +245,25 @@ export async function runDeepAnalysis(input: RunInput): Promise<DeepAnalysis> {
     }
     const measured = keepMeasured(outcomes);
 
-    // 4. Marking the club (Claude, spec 8): gridded stills of the best swing, never the video. The
-    // Claude code loads only now, like the AI coach review. With no key or no internet, or if Claude
-    // fails, the step is saved as pending and the phone's results are kept.
+    // 4. Marking the club (Claude, spec 8). With no key or no internet, or if Claude fails, the step
+    // is saved as pending and the phone's results are kept (spec "User flow" 2).
+    const work = claudeWork({ clip, handedness: input.handedness, stage: input.stage, signal, onProgress, video: async () => v });
     stopIfCancelled();
-    const marked = await markClub({
-      swings: measured,
-      apiKey: input.apiKey,
-      online: navigator.onLine,
-      locate: async (swing, apiKey) => {
-        onProgress({ step: 'club' });
-        const { locateClub } = await import('./clubLocator');
-        return locateClub({
-          apiKey,
-          video: v,
-          swing,
-          handedness: input.handedness,
-          signal,
-          onFrame: (done, total) => onProgress({ step: 'club', done, total }),
-          onSend: () => onProgress({ step: 'club' }),
-        });
-      },
-    });
+    const marked = await markClub({ swings: measured, apiKey: input.apiKey, online: navigator.onLine, locate: work.locate });
     // 5. Comparing with pros: each swing's nine checks were judged as it was measured (spec 7).
     onProgress({ step: 'compare', skipped: marked.club.status === 'done' ? [] : ['club'] });
-    // 6. Writing your report (Claude): not run yet, so pending (spec "User flow" 2).
+    // 6. Writing your report (Claude, spec 10), for the best swing, checked before it's kept.
+    const written = await writeCoach({ swings: marked.swings, apiKey: input.apiKey, online: navigator.onLine, write: work.write });
     return {
       clipId: clip.id,
       createdAt: new Date().toISOString(),
       pipelineVersion: PIPELINE_VERSION,
       inputs: { heightCm: input.heightCm, handedness: input.handedness, fps, frameSize: { width: W, height: H } },
       swings: marked.swings,
-      coaching: null,
+      coaching: written.coaching,
       club: marked.club,
-      coach: { ...PENDING_STEP },
-      costCents: marked.costCents,
+      coach: written.coach,
+      costCents: Math.round((marked.costCents + written.costCents) * 10) / 10,
     };
   } catch (e) {
     if (e instanceof MeasureError) throw new ReviewError(e.message);

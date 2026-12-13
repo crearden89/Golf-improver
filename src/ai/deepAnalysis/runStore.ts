@@ -7,7 +7,7 @@
 import type { DeepAnalysis } from '../../domain/types';
 import type { Pt } from '../../domain/deepMetrics';
 import { ReviewError } from '../reviewMeta';
-import type { BallPrompt, RunInput, RunProgress } from './run';
+import type { BallPrompt, FinishInput, RunInput, RunProgress } from './run';
 
 export type RunStatus =
   | { kind: 'running'; progress: RunProgress }
@@ -20,6 +20,7 @@ export interface RunDeps {
   save(analysis: DeepAnalysis): Promise<number>;
   /** The Claude key saved in Settings, read when a run starts; it never leaves this phone except to Claude. */
   apiKey(): Promise<string | null>;
+  finish(): Promise<(input: FinishInput) => Promise<DeepAnalysis>>;
 }
 
 // Loaded when a run starts, so the clip screen stays small (like the AI coach review's import).
@@ -27,6 +28,7 @@ const DEFAULT_DEPS: RunDeps = {
   run: () => import('./run').then((m) => m.runDeepAnalysis),
   save: (a) => import('../../db/actions').then((m) => m.saveAnalysis(a)),
   apiKey: () => import('../../db/db').then(async (m) => (await m.getSetting('anthropicApiKey')) ?? null),
+  finish: () => import('./run').then((m) => m.finishDeepAnalysis),
 };
 
 const statuses = new Map<number, RunStatus>();
@@ -63,23 +65,28 @@ export function activeRunClipId(): number | null {
   return active?.clipId ?? null;
 }
 
-/** Start a run in the background; false when another is already running. It saves its result when done. */
-export function startDeepRun(input: Omit<RunInput, 'apiKey' | 'signal' | 'onProgress' | 'askForBall'>, deps: RunDeps = DEFAULT_DEPS): boolean {
+/** What a background job gets: the key, Cancel, progress and the ball question. */
+interface JobContext {
+  apiKey: string | null;
+  signal: AbortSignal;
+  onProgress(p: RunProgress): void;
+  askForBall(prompt: BallPrompt): Promise<Pt | null>;
+}
+
+/** Run one job in the background (a run or a finish), show its progress, and save what it returns. */
+function startJob(clipId: number, first: RunProgress, deps: RunDeps, work: (ctx: JobContext) => Promise<DeepAnalysis>): boolean {
   if (active) return false;
-  const clipId = input.clip.id;
   const run: ActiveRun = { clipId, controller: new AbortController(), answer: null };
   const { signal } = run.controller;
   active = run;
-  let progress: RunProgress = { step: 'find' };
+  let progress: RunProgress = first;
   set(clipId, { kind: 'running', progress });
 
   void (async () => {
     try {
-      const runDeepAnalysis = await deps.run();
       // No key (or a settings read that fails) only means the Claude steps wait for Finish when online.
       const apiKey = await deps.apiKey().catch(() => null);
-      const analysis = await runDeepAnalysis({
-        ...input,
+      const analysis = await work({
         apiKey,
         signal,
         onProgress: (p) => {
@@ -110,6 +117,20 @@ export function startDeepRun(input: Omit<RunInput, 'apiKey' | 'signal' | 'onProg
   return true;
 }
 
+/** Start a run in the background; false when another is already running. It saves its result when done. */
+export function startDeepRun(input: Omit<RunInput, 'apiKey' | 'signal' | 'onProgress' | 'askForBall'>, deps: RunDeps = DEFAULT_DEPS): boolean {
+  return startJob(input.clip.id, { step: 'find' }, deps, async (ctx) => (await deps.run())({ ...input, ...ctx }));
+}
+
+/**
+ * spec "User flow" 2: Finish when online runs the Claude steps still pending (4 and 6) on a saved
+ * analysis, without tracking the body again. False when another run is going.
+ */
+export function finishDeepRun(input: Omit<FinishInput, 'apiKey' | 'signal' | 'onProgress'>, deps: RunDeps = DEFAULT_DEPS): boolean {
+  const first: RunProgress = { step: input.analysis.club.status === 'pending' ? 'club' : 'write' };
+  return startJob(input.clip.id, first, deps, async ({ apiKey, signal, onProgress }) => (await deps.finish())({ ...input, apiKey, signal, onProgress }));
+}
+
 /** spec 7: the golfer's tap on the ball, in frame pixels, or null to skip. */
 export function answerBall(tap: Pt | null): void {
   active?.answer?.(tap);
@@ -126,3 +147,4 @@ export function cancelDeepRun(): void {
 export function clearRunStatus(clipId: number): void {
   if (statuses.get(clipId)?.kind === 'error') set(clipId, undefined);
 }
+

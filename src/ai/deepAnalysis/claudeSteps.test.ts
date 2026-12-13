@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ClubPath, DeepSwing } from '../../domain/types';
+import type { ClubPath, DeepAnalysis, DeepCoaching, DeepSwing } from '../../domain/types';
 import type { CheckResults } from '../../domain/deepChecks';
 import { CHECK_KEYS } from './prompts';
 import { ReviewError, costCents } from '../reviewMeta';
-import { markClub, type ClubFound } from './claudeSteps';
+import { finishPending, markClub, writeCoach, type ClubFound } from './claudeSteps';
+import type { CoachWritten } from './coachWriter';
 
 const checks = (passed: number) => Object.fromEntries(CHECK_KEYS.map((k, i) => [k, i < passed])) as CheckResults;
 const swing = (n: number, passed: number, tempo: number) =>
@@ -69,5 +70,97 @@ describe('marking the club (spec 8 and "User flow" 2)', () => {
       throw new DOMException('Cancelled', 'AbortError');
     };
     await expect(markClub({ swings, apiKey: 'test-key', online: true, locate })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+const coaching = { howToCheck: 'Film again and beat 0.8 s.' } as DeepCoaching;
+const written: CoachWritten = { coaching, problems: [], model: 'claude-test', inputTokens: 2000, outputTokens: 800 };
+
+describe('writing the coaching (spec 10 and "User flow" 2)', () => {
+  it('writes for the best swing, and records the model, tokens and cost', async () => {
+    const write = vi.fn(async () => written);
+    const out = await writeCoach({ swings, apiKey: 'test-key', online: true, write });
+    expect(write).toHaveBeenCalledWith(swings[1], 'test-key');
+    expect(out).toEqual({ coaching, coach: { status: 'done', model: 'claude-test', inputTokens: 2000, outputTokens: 800 }, costCents: costCents(2000, 800) });
+  });
+
+  it('saves the step for later, without calling Claude, with no key or no internet', async () => {
+    for (const [apiKey, online] of [
+      [null, true],
+      ['test-key', false],
+    ] as const) {
+      const write = vi.fn(async () => written);
+      expect(await writeCoach({ swings, apiKey, online, write })).toEqual({ coaching: null, coach: PENDING, costCents: 0 });
+      expect(write).not.toHaveBeenCalled();
+    }
+  });
+
+  it('doesn’t ask Claude when the rules can’t be met, and says why', async () => {
+    const write = vi.fn(async () => written);
+    const out = await writeCoach({ swings: [swing(0, 9, 3)], apiKey: 'test-key', online: true, write });
+    expect(write).not.toHaveBeenCalled();
+    expect(out).toEqual({
+      coaching: null,
+      coach: { status: 'failed', model: null, inputTokens: 0, outputTokens: 0, message: 'All nine checks passed, so there’s no one thing to fix. Film again soon to check it holds.' },
+      costCents: 0,
+    });
+  });
+
+  it('shows the numbers only when the coaching didn’t check out twice, and still counts the cost', async () => {
+    const write = async (): Promise<CoachWritten> => ({ ...written, coaching: null, problems: ['the main fix (hipTurnBack) is a low-confidence check'], inputTokens: 4000, outputTokens: 1600 });
+    const out = await writeCoach({ swings, apiKey: 'test-key', online: true, write });
+    expect(out).toEqual({
+      coaching: null,
+      coach: { status: 'failed', model: 'claude-test', inputTokens: 4000, outputTokens: 1600, message: 'Claude’s coaching didn’t match your numbers, so we left it out. The numbers above still stand.' },
+      costCents: costCents(4000, 1600),
+    });
+  });
+
+  it('keeps the step for later when Claude fails, and stops on Cancel', async () => {
+    const busy = async (): Promise<CoachWritten> => {
+      throw new ReviewError('Too many requests right now. Wait a minute and try again.');
+    };
+    expect(await writeCoach({ swings, apiKey: 'test-key', online: true, write: busy })).toEqual({
+      coaching: null,
+      coach: { ...PENDING, message: 'Too many requests right now. Wait a minute and try again.' },
+      costCents: 0,
+    });
+    const cancel = async (): Promise<CoachWritten> => {
+      throw new DOMException('Cancelled', 'AbortError');
+    };
+    await expect(writeCoach({ swings, apiKey: 'test-key', online: true, write: cancel })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('Finish when online (spec "User flow" 2: steps 4 and 6 again, without tracking again)', () => {
+  const analysis = { clipId: 7, swings, coaching: null, club: PENDING, coach: PENDING, costCents: 0 } as unknown as DeepAnalysis;
+
+  it('runs both pending steps and adds up the cost', async () => {
+    const locate = vi.fn(async () => found);
+    const write = vi.fn(async () => written);
+    const out = await finishPending({ analysis, apiKey: 'test-key', online: true, locate, write });
+    expect(locate).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith(out.swings[1], 'test-key');
+    expect(out.swings[1].clubPath).toEqual(path);
+    expect(out).toMatchObject({ clipId: 7, coaching, club: { status: 'done' }, coach: { status: 'done' } });
+    expect(out.costCents).toBe(Math.round((costCents(9000, 3000) + costCents(2000, 800)) * 10) / 10);
+  });
+
+  it('runs only the steps still pending', async () => {
+    const done = { ...analysis, club: { status: 'done', model: 'claude-test', inputTokens: 9000, outputTokens: 3000 }, costCents: 9.6 } as DeepAnalysis;
+    const locate = vi.fn(async () => found);
+    const write = vi.fn(async () => written);
+    const out = await finishPending({ analysis: done, apiKey: 'test-key', online: true, locate, write });
+    expect(locate).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(out.club).toBe(done.club);
+    expect(out.costCents).toBe(Math.round((9.6 + costCents(2000, 800)) * 10) / 10);
+  });
+
+  it('leaves a step that can’t be written alone', async () => {
+    const failed = { ...analysis, club: { status: 'done', model: 'm', inputTokens: 1, outputTokens: 1 }, coach: { ...PENDING, status: 'failed', message: 'x' } } as DeepAnalysis;
+    const write = vi.fn(async () => written);
+    expect(await finishPending({ analysis: failed, apiKey: 'test-key', online: true, locate: async () => found, write })).toEqual(failed);
+    expect(write).not.toHaveBeenCalled();
   });
 });

@@ -4,9 +4,10 @@
  * is saved as pending with the reason, and can be run again without tracking the body again
  * (spec "User flow" 2 and "Errors and edge cases").
  */
-import type { ClaudeStep, ClubPath, DeepSwing } from '../../domain/types';
+import type { ClaudeStep, ClubPath, DeepAnalysis, DeepCoaching, DeepSwing } from '../../domain/types';
+import type { CoachWritten } from './coachWriter';
 import { checkValues } from '../../domain/deepMetrics';
-import { rankSwings } from '../../domain/deepChecks';
+import { coachingBlocker, rankSwings } from '../../domain/deepChecks';
 import { ReviewError, costCents } from '../reviewMeta';
 
 export interface ClubFound {
@@ -55,4 +56,70 @@ export async function markClub({
     if (isCancel(e)) throw e;
     return { swings, club: { ...PENDING_STEP, message: reason(e) }, costCents: 0 };
   }
+}
+
+const NOT_CHECKED = 'Claude’s coaching didn’t match your numbers, so we left it out. The numbers above still stand.';
+
+/**
+ * Step 6 (spec 10): Claude writes the coaching for the best swing (spec 6.9). When spec 10's rules
+ * can't be met for that swing, Claude isn't asked and the step ends with the reason; when its
+ * coaching doesn't check out twice, the page shows the numbers only. Neither comes back with
+ * Finish when online, which is for steps that couldn't run.
+ */
+export async function writeCoach({
+  swings,
+  apiKey,
+  online,
+  write,
+}: {
+  swings: DeepSwing[];
+  apiKey: string | null;
+  online: boolean;
+  write(swing: DeepSwing, apiKey: string): Promise<CoachWritten>;
+}): Promise<{ coaching: DeepCoaching | null; coach: ClaudeStep; costCents: number }> {
+  if (swings.length === 0) return { coaching: null, coach: { ...PENDING_STEP }, costCents: 0 };
+  const best = swings[bestSwingIndex(swings)];
+  const blocker = coachingBlocker(best.checks);
+  if (blocker) return { coaching: null, coach: { ...PENDING_STEP, status: 'failed', message: blocker }, costCents: 0 };
+  if (!apiKey || !online) return { coaching: null, coach: { ...PENDING_STEP }, costCents: 0 };
+  try {
+    const w = await write(best, apiKey);
+    const spent = { model: w.model, inputTokens: w.inputTokens, outputTokens: w.outputTokens };
+    const cost = costCents(w.inputTokens, w.outputTokens);
+    if (!w.coaching) return { coaching: null, coach: { status: 'failed', ...spent, message: NOT_CHECKED }, costCents: cost };
+    return { coaching: w.coaching, coach: { status: 'done', ...spent }, costCents: cost };
+  } catch (e) {
+    if (isCancel(e)) throw e;
+    return { coaching: null, coach: { ...PENDING_STEP, message: reason(e) }, costCents: 0 };
+  }
+}
+
+/**
+ * spec "User flow" 2: Finish when online runs steps 4 and 6 where they're still pending, from the
+ * saved swings, so nothing is tracked again ("Errors and edge cases": Claude steps can be retried
+ * without re-tracking). A step that's done or ended is left as it is.
+ */
+export async function finishPending({
+  analysis,
+  apiKey,
+  online,
+  locate,
+  write,
+}: {
+  analysis: DeepAnalysis;
+  apiKey: string | null;
+  online: boolean;
+  locate(swing: DeepSwing, apiKey: string): Promise<ClubFound>;
+  write(swing: DeepSwing, apiKey: string): Promise<CoachWritten>;
+}): Promise<DeepAnalysis> {
+  let next = analysis;
+  if (analysis.club.status === 'pending') {
+    const m = await markClub({ swings: next.swings, apiKey, online, locate });
+    next = { ...next, swings: m.swings, club: m.club, costCents: next.costCents + m.costCents };
+  }
+  if (analysis.coach.status === 'pending') {
+    const w = await writeCoach({ swings: next.swings, apiKey, online, write });
+    next = { ...next, coaching: w.coaching, coach: w.coach, costCents: next.costCents + w.costCents };
+  }
+  return next === analysis ? analysis : { ...next, costCents: Math.round(next.costCents * 10) / 10 };
 }

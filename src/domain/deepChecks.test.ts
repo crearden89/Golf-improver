@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHECK_KEYS } from '../ai/deepAnalysis/prompts';
 import type { DeepSwing } from './types';
-import { countPassed, formatValue, judgeChecks, rankSwings, roughNotes, ruleText, timingCaption, whatsDifferent, type CheckValues } from './deepChecks';
+import { coachingBlocker, countPassed, formatValue, judgeChecks, rankSwings, roughNotes, ruleText, timingCaption, validateCoaching, whatsDifferent, type CheckValues } from './deepChecks';
 
 /** A swing that passes all nine checks; each test moves one value. */
 const allPass: CheckValues = {
@@ -128,5 +128,72 @@ describe('what was rough this time, in plain words (spec 4, 5.1 and 5.5)', () =>
       'Two ways of measuring your size on the video disagreed, so the centimetres are rough.',
       'We couldn’t find the grass line to level the picture, so the angles are rough.',
     ]);
+  });
+});
+
+describe('checking Claude’s coaching before it is shown (spec 10 and 13.3)', () => {
+  // Fails the backswing, downswing, tempo and hip turn checks; passes the other five.
+  const checks = judgeChecks({ ...allPass, backswingTime: 2, downswingTime: 1.1, tempo: 1.9, hipTurnBack: 20 });
+  const drill = (name: string, libraryDrillId: string) => ({ name, how: 'Swish the club past the ball spot.', reps: '3 sets of 10 swings, no ball', libraryDrillId });
+  const good = {
+    strongPoints: [
+      { checkKey: 'headSteady', title: 'Still head', text: 'Your head moved 3.0 cm, as steady as a pro.' },
+      { checkKey: 'postureHeld', title: 'Kept your bend', text: 'You stood up only 2°.' },
+    ],
+    mainFix: { checkKey: 'downswingTime', title: 'Swing down faster', text: 'Your downswing took 1.10 s. Pros take about 0.3 s.' },
+    drills: [drill('Whoosh', 'none'), drill('Mirror top', 'swing-mirror-top'), drill('Count it', 'none')],
+    howToCheck: 'Film again and beat 0.8 s for the downswing.',
+    styleMatch: { player: 'none', why: '' },
+  };
+  const problems = (result: unknown) => {
+    const v = validateCoaching(result, checks);
+    return v.ok ? [] : v.problems;
+  };
+
+  it('accepts coaching that holds together with the numbers', () => {
+    expect(validateCoaching(good, checks)).toEqual({ ok: true, coaching: good });
+  });
+
+  it('rejects a strong point on a check that did not pass', () => {
+    const bad = { ...good, strongPoints: [good.strongPoints[0], { checkKey: 'tempo', title: 'Rhythm', text: 'Nice rhythm.' }] };
+    expect(problems(bad)).toEqual(['strong point 2 (tempo) is on a check that did not pass']);
+  });
+
+  it('rejects a fix on a low-confidence check, even one that failed', () => {
+    expect(problems({ ...good, mainFix: { ...good.mainFix, checkKey: 'hipTurnBack' } })).toEqual(['the main fix (hipTurnBack) is a low-confidence check']);
+  });
+
+  it('rejects a fix on a check that passed', () => {
+    expect(problems({ ...good, mainFix: { ...good.mainFix, checkKey: 'headSteady' } })).toEqual(['the main fix (headSteady) is on a check that passed']);
+  });
+
+  it('wants exactly 2 strong points, on different checks, and exactly 3 drills', () => {
+    expect(problems({ ...good, strongPoints: [good.strongPoints[0]] })).toEqual(['there must be exactly 2 strong points, not 1']);
+    expect(problems({ ...good, strongPoints: [good.strongPoints[0], good.strongPoints[0]] })).toEqual(['both strong points are on the same check (headSteady)']);
+    expect(problems({ ...good, drills: [...good.drills, drill('Extra', 'none')] })).toEqual(['there must be exactly 3 drills, not 4']);
+    expect(problems({ ...good, drills: good.drills.slice(0, 2) })).toEqual(['there must be exactly 3 drills, not 2']);
+  });
+
+  it('wants library drill ids that exist, or "none"', () => {
+    expect(problems({ ...good, drills: [good.drills[0], drill('Made up', 'secret-drill'), good.drills[2]] })).toEqual(['drill 2 has an unknown library id (secret-drill)']);
+  });
+
+  it('never lets through missing, empty or unknown text', () => {
+    expect(problems(null)).toEqual(['the reply is not an object']);
+    expect(problems({ ...good, howToCheck: ' ' })).toEqual(['howToCheck is missing or empty']);
+    expect(problems({ ...good, mainFix: { ...good.mainFix, text: 7 } })).toEqual(['mainFix.text is missing or empty']);
+    expect(problems({ ...good, strongPoints: [good.strongPoints[0], { ...good.strongPoints[1], checkKey: 'grip' }] })).toEqual(['strong point 2 has an unknown check (grip)']);
+    expect(problems({ ...good, styleMatch: { player: 'none' } })).toEqual(['styleMatch.why is missing']);
+  });
+
+  it('says when no coaching can meet the rules, so Claude isn’t asked', () => {
+    expect(coachingBlocker(checks)).toBeNull();
+    expect(coachingBlocker(judgeChecks(allPass))).toBe('All nine checks passed, so there’s no one thing to fix. Film again soon to check it holds.');
+    expect(coachingBlocker(judgeChecks({ ...allPass, setupBend: 10, headSteady: 9, trailKneeLoads: 0, backswingTime: 2, downswingTime: 1.1, tempo: 1.9, postureHeld: 9, hipTurnBack: 20 }))).toBe(
+      'Claude’s coaching starts from two checks you passed, and this swing passed fewer. Use the table above for now.',
+    );
+    expect(coachingBlocker(judgeChecks({ ...allPass, hipTurnBack: 20, hipsOpenAtImpact: 10 }))).toBe(
+      'Only the hip checks are left to work on, and they’re too rough from a phone video to build a fix on.',
+    );
   });
 });

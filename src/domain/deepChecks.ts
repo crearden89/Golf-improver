@@ -1,6 +1,7 @@
 import { CHECK_KEYS, type CheckKey } from '../ai/deepAnalysis/prompts';
 import { benchmarkFor, type Benchmark } from './deepBenchmarks';
-import type { DeepSwing } from './types';
+import { DRILLS } from './drills';
+import type { DeepCoaching, DeepSwing } from './types';
 
 /** The golfer's number for each check, in the check's unit. */
 export type CheckValues = Record<CheckKey, number>;
@@ -137,4 +138,87 @@ export function roughNotes(swing: Pick<DeepSwing, 'impactSource' | 'confidence'>
   if (swing.confidence.scale === 'low') notes.push('Two ways of measuring your size on the video disagreed, so the centimetres are rough.');
   if (swing.confidence.level === 'low') notes.push('We couldn’t find the grass line to level the picture, so the angles are rough.');
   return notes;
+}
+
+const LIBRARY_IDS = [...DRILLS.map((d) => d.id), 'none'];
+/** Structured outputs may change an enum value's capitals, so match without them (API docs, "Enum value casing"). */
+const matchOf = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
+  typeof v === 'string' ? list.find((x) => x.toLowerCase() === v.toLowerCase()) : undefined;
+const filled = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+const fields = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+
+/**
+ * spec 10: Claude's coaching is shown only when it holds together with the numbers: exactly 2
+ * strong points on two different checks that passed; one main fix on a check that failed and isn't
+ * low confidence (the hip checks, spec 6); exactly 3 drills, each from the library or "none"; and no
+ * missing text. The problems are written for Claude, for the one retry. A passing reply comes back
+ * as a clean copy holding only the fields the page shows.
+ */
+export function validateCoaching(result: unknown, checks: CheckResults): { ok: true; coaching: DeepCoaching } | { ok: false; problems: string[] } {
+  if (!result || typeof result !== 'object') return { ok: false, problems: ['the reply is not an object'] };
+  const r = result as Record<string, unknown>;
+  const problems: string[] = [];
+  const text = (v: unknown, name: string): string => {
+    if (filled(v)) return v;
+    problems.push(`${name} is missing or empty`);
+    return '';
+  };
+
+  const strong: DeepCoaching['strongPoints'] = [];
+  if (!Array.isArray(r.strongPoints) || r.strongPoints.length !== 2) {
+    problems.push(`there must be exactly 2 strong points, not ${Array.isArray(r.strongPoints) ? r.strongPoints.length : 0}`);
+  } else {
+    const keys = r.strongPoints.map((raw, i) => {
+      const p = fields(raw);
+      const key = matchOf(CHECK_KEYS, p.checkKey);
+      if (!key) problems.push(`strong point ${i + 1} has an unknown check (${String(p.checkKey)})`);
+      else if (!checks[key]) problems.push(`strong point ${i + 1} (${key}) is on a check that did not pass`);
+      strong.push({ checkKey: key ?? CHECK_KEYS[0], title: text(p.title, `strongPoints[${i}].title`), text: text(p.text, `strongPoints[${i}].text`) });
+      return key;
+    });
+    if (keys[0] && keys[0] === keys[1]) problems.push(`both strong points are on the same check (${keys[0]})`);
+  }
+
+  const f = fields(r.mainFix);
+  const fixKey = matchOf(CHECK_KEYS, f.checkKey);
+  if (!fixKey) problems.push(`the main fix has an unknown check (${String(f.checkKey)})`);
+  else if (checks[fixKey]) problems.push(`the main fix (${fixKey}) is on a check that passed`);
+  else if (benchmarkFor(fixKey).confidence === 'low') problems.push(`the main fix (${fixKey}) is a low-confidence check`);
+  const mainFix = { checkKey: fixKey ?? CHECK_KEYS[0], title: text(f.title, 'mainFix.title'), text: text(f.text, 'mainFix.text') };
+
+  const drills: DeepCoaching['drills'] = [];
+  if (!Array.isArray(r.drills) || r.drills.length !== 3) {
+    problems.push(`there must be exactly 3 drills, not ${Array.isArray(r.drills) ? r.drills.length : 0}`);
+  } else {
+    r.drills.forEach((raw, i) => {
+      const d = fields(raw);
+      const id = matchOf(LIBRARY_IDS, d.libraryDrillId);
+      if (!id) problems.push(`drill ${i + 1} has an unknown library id (${String(d.libraryDrillId)})`);
+      drills.push({ name: text(d.name, `drills[${i}].name`), how: text(d.how, `drills[${i}].how`), reps: text(d.reps, `drills[${i}].reps`), libraryDrillId: id ?? 'none' });
+    });
+  }
+
+  const howToCheck = text(r.howToCheck, 'howToCheck');
+  const s = fields(r.styleMatch);
+  const player = text(s.player, 'styleMatch.player');
+  let why = '';
+  if (typeof s.why !== 'string') problems.push('styleMatch.why is missing');
+  else if (player.toLowerCase() !== 'none' && !filled(s.why)) problems.push('styleMatch.why is missing or empty');
+  else why = s.why;
+
+  if (problems.length > 0) return { ok: false, problems };
+  return { ok: true, coaching: { strongPoints: strong, mainFix, drills, howToCheck, styleMatch: { player, why } } };
+}
+
+/**
+ * spec 10's rules can't always be met: with no failed check there's nothing to fix, with fewer than
+ * two passed checks there are no strong points, and the fix may never be a hip check. Then Claude
+ * isn't asked (it would be paid for and thrown away), and the golfer is told why in plain words.
+ */
+export function coachingBlocker(checks: CheckResults): string | null {
+  const failed = CHECK_KEYS.filter((k) => !checks[k]);
+  if (failed.length === 0) return 'All nine checks passed, so there’s no one thing to fix. Film again soon to check it holds.';
+  if (CHECK_KEYS.length - failed.length < 2) return 'Claude’s coaching starts from two checks you passed, and this swing passed fewer. Use the table above for now.';
+  if (failed.every((k) => benchmarkFor(k).confidence === 'low')) return 'Only the hip checks are left to work on, and they’re too rough from a phone video to build a fix on.';
+  return null;
 }

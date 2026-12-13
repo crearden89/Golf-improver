@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { askClaude } from './claude';
 import { ReviewError } from '../reviewMeta';
+import { CHECK_KEYS, COACH_SCHEMA } from './prompts';
 
 const schema = { type: 'object', additionalProperties: false, required: ['ok'], properties: { ok: { type: 'boolean' } } };
 const call = { apiKey: 'sk-ant-test', system: 'You find the clubhead.', text: 'Find it.', imagesBase64: ['AAAA', 'BBBB'], schema };
@@ -46,6 +47,28 @@ describe('askClaude (spec 8.3 and 10: the same settings and error words as the A
     const headers = new Headers(init.headers);
     expect(headers.get('anthropic-beta')).toContain('server-side-fallback-2026-07-01');
     expect(headers.get('anthropic-dangerous-direct-browser-access')).toBe('true');
+  });
+
+  it('sends only schema rules the API accepts, and keeps the rest as words (spec 10: 2 strong points, 3 drills)', async () => {
+    const fetchSpy = reply(message({ content: [{ type: 'text', text: '{}' }] }));
+    await askClaude({ ...call, schema: COACH_SCHEMA as unknown as Record<string, unknown> });
+    const sent = JSON.parse((fetchSpy.mock.calls[0][1] as RequestInit).body as string).output_config.format.schema;
+    // Structured outputs answer 400 to array limits beyond minItems 0 or 1, and to number and length limits.
+    const refused: string[] = [];
+    const walk = (node: unknown, path: string) => {
+      if (!node || typeof node !== 'object') return;
+      for (const [k, v] of Object.entries(node)) {
+        const limit = k === 'maxItems' || (k === 'minItems' && typeof v === 'number' && v > 1) || ['minimum', 'maximum', 'minLength', 'maxLength'].includes(k);
+        if (limit) refused.push(`${path}.${k}`);
+        walk(v, `${path}.${k}`);
+      }
+    };
+    walk(sent, 'schema');
+    expect(refused).toEqual([]);
+    expect(sent.properties.strongPoints.description).toContain('minItems: 2');
+    expect(sent.properties.drills.description).toContain('minItems: 3');
+    expect(sent.properties.mainFix.properties.checkKey.enum).toEqual([...CHECK_KEYS]);
+    expect(sent.required).toEqual(['strongPoints', 'mainFix', 'drills', 'howToCheck', 'styleMatch']);
   });
 
   it('reports a refusal, a cut-short reply and an unreadable reply in plain words', async () => {
