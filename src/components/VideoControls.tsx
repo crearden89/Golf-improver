@@ -14,7 +14,12 @@ export function VideoControls({ videos, startS = 0, frameS = FRAME }: { videos: 
   const els = () => videos.map((v) => v.current).filter((v): v is HTMLVideoElement => !!v);
 
   useEffect(() => {
-    els().forEach((v) => (v.playbackRate = rate));
+    const list = els();
+    list.forEach((v) => (v.playbackRate = rate));
+    // A video also stops without this button: at its end, or when the coach player shows a moment.
+    const onPause = () => setPlaying(list.some((v) => !v.paused));
+    list.forEach((v) => v.addEventListener('pause', onPause));
+    return () => list.forEach((v) => v.removeEventListener('pause', onPause));
   });
 
   const toggle = () => {

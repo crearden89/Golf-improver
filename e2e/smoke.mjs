@@ -99,13 +99,37 @@ function goldenClubAt(frame) {
   const k = after.frame === before.frame ? 0 : (frame - before.frame) / (after.frame - before.frame);
   return { status: 'visible', x: before.x + (after.x - before.x) * k, y: before.y + (after.y - before.y) * k };
 }
-function locatorReply(text) {
+const clubInClip = (clipFrame) => {
   const { k, dx } = fit(CLIP.w, CLIP.h);
+  const c = goldenClubAt(FIRST + STEP * clipFrame);
+  return c.status === 'visible' ? { status: c.status, x: c.x * k + dx, y: c.y * k } : { status: c.status, x: -1, y: -1 };
+};
+// Every still is cut to one crop (upgrade design): the golfer at set-up and at the top, with half their
+// height to the sides and above and a fifth below. It's worked out here from the golden landmarks, apart
+// from the app's own code, so the saved marks check the whole trip: still, then video, then saved.
+const STILL_MARGIN = { left: 52, top: 26 };
+const crop = (() => {
+  const { k, dx } = fit(CLIP.w, CLIP.h);
+  const box = (goldenFrame) => {
+    const pts = Object.values(golden.landmarks).flatMap((s) => (s[goldenFrame] ? [[s[goldenFrame][0] * k + dx, s[goldenFrame][1] * k]] : []));
+    const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+    const pad = 0.06 * (Math.max(...ys) - Math.min(...ys));
+    return { x0: Math.min(...xs) - pad, y0: Math.min(...ys) - pad, x1: Math.max(...xs) + pad, y1: Math.max(...ys) + pad };
+  };
+  const [setup, top] = [box(308), box(377)];
+  const [y0, y1] = [Math.min(setup.y0, top.y0), Math.max(setup.y1, top.y1)];
+  return {
+    x0: Math.max(0, Math.floor(Math.min(setup.x0, top.x0) - 0.5 * (y1 - y0))),
+    y0: Math.max(0, Math.floor(y0 - 0.5 * (y1 - y0))),
+  };
+})();
+function locatorReply(text) {
   const sent = [...(text.split('\n')[0].split('):')[1] ?? '').matchAll(/(\d+): (\d+\.\d+)/g)];
   return {
     frames: sent.map(([, index, time]) => {
-      const c = goldenClubAt(FIRST + STEP * Math.round(Number(time) * CLIP.fps));
-      const xy = c.status === 'visible' ? { x: Math.round(c.x * k + dx), y: Math.round(c.y * k) } : { x: -1, y: -1 };
+      const c = clubInClip(Math.round(Number(time) * CLIP.fps));
+      // The clip is small, so a still is the crop at its own size, beside and under the grid's labels.
+      const xy = c.status === 'visible' ? { x: Math.round(c.x - crop.x0 + STILL_MARGIN.left), y: Math.round(c.y - crop.y0 + STILL_MARGIN.top) } : { x: -1, y: -1 };
       return { index: Number(index), status: c.status, ...xy, confidence: 'high' };
     }),
   };
@@ -123,15 +147,54 @@ function coachReply(text) {
       { name: 'Whoosh', how: 'Make the loudest whoosh just past the ball.', reps: '3 sets of 10 swings', libraryDrillId: 'none' },
     ],
     howToCheck: 'Film again and beat your downswing time.',
+    seen: [
+      { moment: 'finish', kind: 'good', title: 'Balanced finish', text: 'You hold your finish on your lead foot, so you stay in control.' },
+      { moment: 'top', kind: 'good', title: 'Not measured', text: 'Your lead arm is 20 degrees up.' }, // Only the app measures: this one must not show.
+      { moment: 'setup', kind: 'later', title: 'Let your arms hang', text: 'Your hands reach for the ball. Let them hang under your shoulders.' },
+    ],
     styleMatch: { player: 'none', why: '' },
   };
 }
+// The Deep analysis calls stream their reply, thinking first, as the real ones do.
+function streamed(message) {
+  const [text] = message.content;
+  const events = [
+    { type: 'message_start', message: { ...message, content: [], stop_reason: null, usage: { ...message.usage, output_tokens: 1 } } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'c2ln' } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } },
+    ...(text.text.match(/[\s\S]{1,200}/g) ?? []).map((part) => ({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: part } })),
+    { type: 'content_block_stop', index: 1 },
+    { type: 'message_delta', delta: { stop_reason: message.stop_reason, stop_sequence: null }, usage: { output_tokens: message.usage.output_tokens } },
+    { type: 'message_stop' },
+  ];
+  return events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+}
+// The saved Deep analysis, read and changed in the phone's own database.
+const readAnalysis = () =>
+  page.evaluate(async () => {
+    const idb = await new Promise((res, rej) => Object.assign(indexedDB.open('golf-improver'), { onsuccess: (e) => res(e.target.result), onerror: rej }));
+    const all = await new Promise((res, rej) => Object.assign(idb.transaction('analyses').objectStore('analyses').getAll(), { onsuccess: (e) => res(e.target.result), onerror: rej }));
+    idb.close();
+    return all[0];
+  });
+const changeAnalysis = (changes) =>
+  page.evaluate(async (c) => {
+    const idb = await new Promise((res, rej) => Object.assign(indexedDB.open('golf-improver'), { onsuccess: (e) => res(e.target.result), onerror: rej }));
+    const store = idb.transaction('analyses', 'readwrite').objectStore('analyses');
+    const [first] = await new Promise((res, rej) => Object.assign(store.getAll(), { onsuccess: (e) => res(e.target.result), onerror: rej }));
+    await new Promise((res, rej) => Object.assign(store.put({ ...first, ...c }), { onsuccess: res, onerror: rej }));
+    idb.close();
+  }, changes);
+const OLDER_RESULTS = /Deep analysis has been updated since this run/;
 let aiRequest;
 const deepCalls = [];
 await page.route('https://api.anthropic.com/**', async (route) => {
   const body = JSON.parse(route.request().postData() ?? '{}');
   const schema = JSON.stringify(body.output_config?.format?.schema ?? {});
-  const text = (body.messages?.[0]?.content ?? []).find((c) => c.type === 'text')?.text ?? '';
+  // Each still has a short label in front of it, so the instructions are the last text.
+  const text = (body.messages?.[0]?.content ?? []).findLast((c) => c.type === 'text')?.text ?? '';
   let answer = reviewReply;
   if (schema.includes('"strongPoints"')) {
     answer = coachReply(text);
@@ -140,20 +203,19 @@ await page.route('https://api.anthropic.com/**', async (route) => {
     answer = locatorReply(text);
     deepCalls.push({ kind: 'locator', body });
   } else aiRequest = body;
-  await route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({
-      id: 'msg_test',
-      type: 'message',
-      role: 'assistant',
-      model: 'claude-opus-5-5',
-      stop_reason: 'end_turn',
-      stop_details: null,
-      usage: { input_tokens: 6200, output_tokens: 1400 },
-      content: [{ type: 'text', text: JSON.stringify(answer) }],
-    }),
-  });
+  const message = {
+    id: 'msg_test',
+    type: 'message',
+    role: 'assistant',
+    model: body.model,
+    stop_reason: 'end_turn',
+    stop_details: null,
+    usage: { input_tokens: 6200, output_tokens: 1400 },
+    content: [{ type: 'text', text: JSON.stringify(answer) }],
+  };
+  await route.fulfill(
+    body.stream ? { status: 200, contentType: 'text/event-stream', body: streamed(message) } : { status: 200, contentType: 'application/json', body: JSON.stringify(message) },
+  );
 });
 
 await page.goto(BASE);
@@ -357,7 +419,7 @@ ok('review shown and drill added to week');
 await page.getByRole('heading', { name: 'Deep analysis' }).waitFor();
 // The video never leaves the phone (spec), but stills do: the card says so before anything is sent.
 const saysWhatGoes = await page
-  .getByText(/Claude gets about 30 still pictures.*never the video/)
+  .getByText(/Claude gets about 50 still pictures.*never the video/)
   .waitFor({ timeout: 3000 })
   .then(() => true, () => false);
 if (!saysWhatGoes) fail('the Deep analysis card doesn’t say what Claude gets before Run');
@@ -368,6 +430,7 @@ await page.getByLabel('Your height in cm').fill('175');
 await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.getByText('Your height:').waitFor();
 await page.getByRole('button', { name: 'No', exact: true }).click(); // not filmed in slow motion
+if (!/About 50–70 US cents/.test(await runDeep.textContent())) fail(`the run button’s cost: ${await runDeep.textContent()}`);
 await runDeep.click();
 await page.getByRole('heading', { name: 'Working on your swing' }).waitFor();
 const deepDone = (ms) =>
@@ -399,9 +462,71 @@ else {
   const notStills = sentParts.filter((c) => c.type !== 'text' && !(c.type === 'image' && /^image\//.test(c.source?.media_type ?? '')));
   if (locator.length !== 1 || coach.length !== 1) fail(`Claude calls: ${locator.length} locator, ${coach.length} coach`);
   else if (!stills.length || notStills.length) fail(`sent to Claude: ${stills.length} stills and ${notStills.length} other parts`);
-  else ok(`one locator call with ${stills.length} stills and one coach call; no video sent`);
+  else ok(`one locator call and one coach call with ${stills.length} stills between them; no video sent`);
   if (!coach[0]?.body.system.includes('left-handed')) fail('coach prompt missing handedness');
   else ok('coach prompt says left-handed');
+  // Both use the newest model and stream; the quick swing review stays as it was.
+  if (deepCalls.some((c) => c.body.model !== deepCalls[0].body.model || !c.body.stream) || deepCalls[0].body.model === aiRequest.model)
+    fail(`models: ${deepCalls.map((c) => c.body.model).join(', ')}; swing review ${aiRequest.model}`);
+  else ok('both Deep analysis calls stream, on their own model');
+
+  // The clubhead Claude pointed to on the stills is saved where it is on the video.
+  const saved = await readAnalysis();
+  const marks = saved.swings.flatMap((s) => s.clubPath?.marks ?? []).filter((m) => m.pos);
+  const offBy = marks.map((m) => {
+    const c = clubInClip(m.frame);
+    return Math.hypot(m.pos[0] - c.x, m.pos[1] - c.y);
+  });
+  if (marks.length < 15 || Math.max(...offBy) > 3) fail(`club marks: ${marks.length}, worst ${Math.max(...offBy).toFixed(1)} px from the clubhead`);
+  else ok(`${marks.length} club marks saved within ${Math.max(...offBy).toFixed(1)} px of the clubhead on the video`);
+
+  // --- What Claude saw in the key moments, and the way to them in the coach player
+  const labels = coach[0].body.messages[0].content.filter((c) => c.type === 'text').map((c) => c.text);
+  const finishS = Number(labels.find((l) => l.includes('“finish”'))?.match(/([\d.]+) s\)/)?.[1]);
+  const keyStills = coach[0].body.messages[0].content.filter((c) => c.type === 'image').length;
+  if (keyStills !== 6 || !(finishS > 0)) fail(`the coach got ${keyStills} key stills, finish at ${finishS} s`);
+  else ok('the coach sees the six key moments');
+  const showFinish = page.getByRole('button', { name: 'Show me: Finish' });
+  const showsNotes = await showFinish.waitFor({ timeout: 3000 }).then(() => true, () => false);
+  if (!showsNotes) fail('the page doesn’t show what Claude saw');
+  else {
+    if (await page.getByText('Not measured', { exact: true }).count()) fail('a note with a made-up number is on the page');
+    else ok('the page shows what Claude saw, without the note that had a number in it');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    await showFinish.click();
+    await page.getByRole('button', { name: 'Play', exact: true }).waitFor({ timeout: 3000 }).catch(() => fail('the player still says Pause after “Show me”'));
+    await page.waitForTimeout(1200); // the page glides up to the player
+    const player = await page.evaluate(() => {
+      const v = document.querySelector('video');
+      const { top, bottom } = v.getBoundingClientRect();
+      return { paused: v.paused, t: v.currentTime, inView: top >= 0 && bottom <= window.innerHeight };
+    });
+    if (!player.paused || Math.abs(player.t - finishS) > 0.05 || !player.inView) fail(`“Show me: Finish” left the player ${JSON.stringify(player)}, finish at ${finishS} s`);
+    else if (!(await page.getByRole('group', { name: 'Coach player' }).getByText('Finish', { exact: true }).count())) fail('at the finish, the player names another part of the swing');
+    else ok('“Show me: Finish” stops the player at the finish, in view, and the player says Finish');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '09b-show-me.png') });
+    // The clip ends just after the finish: the button must offer Play again, not Pause.
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('video').ended, null, { timeout: 10_000 });
+    const playAgain = await page.getByRole('button', { name: 'Play', exact: true }).waitFor({ timeout: 2000 }).then(() => true, () => false);
+    if (!playAgain) fail('at the end of the clip the button still says Pause');
+    else ok('at the end of the clip the button says Play again');
+  }
+
+  // --- Results from before this version say so, and a coaching step that was saved for later still gets its stills
+  if (await page.getByText(OLDER_RESULTS).count()) fail('new results are called older results');
+  await changeAnalysis({ pipelineVersion: 1, coaching: null, coach: { status: 'pending', model: null, inputTokens: 0, outputTokens: 0 } });
+  await page.reload();
+  const saysOlder = await page.getByText(OLDER_RESULTS).waitFor({ timeout: 5000 }).then(() => true, () => false);
+  if (!saysOlder) fail('older results don’t say there is a newer version');
+  else ok('older results say what running again adds');
+  await page.getByRole('button', { name: /Finish when online/ }).click();
+  await page.getByText('Smooth, then quick').waitFor({ timeout: 60_000 });
+  const finishing = deepCalls.at(-1);
+  const finishStills = finishing.body.messages[0].content.filter((c) => c.type === 'image').length;
+  if (deepCalls.length !== 3 || finishing.kind !== 'coach' || finishStills !== 6) fail(`Finish when online: ${deepCalls.length} calls, last ${finishing.kind} with ${finishStills} stills`);
+  else ok('“Finish when online” writes the coaching from the numbers and the same six stills');
 
   // --- The player report: exactly one A4 page (spec 12 and 13.6)
   await page.getByRole('link', { name: /Your player report/ }).click();

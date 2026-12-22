@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { DeepAnalysis, DeepSwing } from '../domain/types';
 import { checkValues } from '../domain/deepMetrics';
-import { ballAt, checkRowsAt, clubAt, flashOpacity, liveAt, liveRows, nearestFrame, pathOpacity, phaseAt, resultCard, type Phase } from '../domain/deepPlayback';
+import { ballAt, checkRowsAt, clubAt, flashOpacity, liveAt, liveRows, momentTime, nearestFrame, pathOpacity, phaseAt, resultCard, type Phase } from '../domain/deepPlayback';
 import { sides } from '../domain/handedness';
 import { IconCross, IconTick } from './icons';
 import { useObjectUrl } from './media';
@@ -25,19 +25,60 @@ const PHASE_STYLE: Record<Phase, string> = {
   Done: 'bg-paper/15 text-paper',
 };
 
+/** A little way into a frame's time: at its very start, rounding can leave the frame before on screen. */
+const INTO_FRAME = 0.25;
+
+export interface CoachPlayerHandle {
+  /** Bring the player into view, stopped at this clip frame. */
+  showFrame(frame: number): void;
+}
+
 /**
  * spec 11: the coach player. The clip plays with a canvas of the same size on top that draws the
  * tracked body, the club path and the ball for the frame on screen. The dark panel under it gives
  * the phase, the live numbers and the checks as they're judged, as text as well as on the video.
  * It follows one swing: it opens at that swing and "Back to start" returns there.
  */
-export function CoachPlayer({ blob, analysis, swing, swingNumber }: { blob: Blob; analysis: DeepAnalysis; swing: DeepSwing; swingNumber: number }) {
+export function CoachPlayer({
+  ref,
+  blob,
+  analysis,
+  swing,
+  swingNumber,
+}: {
+  ref?: Ref<CoachPlayerHandle>;
+  blob: Blob;
+  analysis: DeepAnalysis;
+  swing: DeepSwing;
+  swingNumber: number;
+}) {
   const url = useObjectUrl(blob);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const playerRef = useRef<HTMLDivElement>(null);
   const { fps, frameSize, handedness } = analysis.inputs;
   const startS = swing.window.startFrame / fps;
+  const openAtS = useRef(startS);
   const [t, setT] = useState(startS);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      showFrame(frame) {
+        const video = videoRef.current;
+        if (!video) return;
+        // Kept as well, for a clip that is still loading: it opens here instead of at the swing's start.
+        openAtS.current = (frame + INTO_FRAME) / fps;
+        video.pause();
+        video.currentTime = openAtS.current;
+        const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        playerRef.current?.scrollIntoView({ block: 'start', behavior: lessMotion ? 'auto' : 'smooth' });
+        // So a screen reader follows the move too.
+        playerRef.current?.focus({ preventScroll: true });
+      },
+    }),
+    [fps],
+  );
 
   useEffect(() => {
     const video = videoRef.current;
@@ -107,7 +148,7 @@ export function CoachPlayer({ blob, analysis, swing, swingNumber }: { blob: Blob
     // Open at the swing once the clip has loaded. If the analysis changes later (the club path
     // arriving), keep the place and just redraw.
     const onMetadata = () => {
-      video.currentTime = startS;
+      video.currentTime = openAtS.current;
     };
     video.addEventListener('play', onPlay);
     video.addEventListener('seeking', onSeeking);
@@ -130,15 +171,16 @@ export function CoachPlayer({ blob, analysis, swing, swingNumber }: { blob: Blob
   }, [url, swing, fps, frameSize, handedness, startS]);
 
   const { leadSide, trailSide } = sides(handedness);
-  const phase = phaseAt(t, swing.times);
   const live = liveRows(liveAt(swing, t, fps), handedness);
-  const checks = checkRowsAt(checkValues(swing.metrics), swing.checks, swing.times, t);
-  const flash = flashOpacity(t, swing.times);
+  const atS = momentTime(swing, t, fps);
+  const phase = phaseAt(atS, swing.times);
+  const checks = checkRowsAt(checkValues(swing.metrics), swing.checks, swing.times, atS);
+  const flash = flashOpacity(atS, swing.times);
   const card = resultCard(swingNumber, swing.score, swing.metrics.tempo, swing.times.impact);
   const aspect = frameSize.width / frameSize.height;
 
   return (
-    <div className="space-y-2">
+    <div ref={playerRef} role="group" aria-label="Coach player" tabIndex={-1} className="scroll-mt-[calc(env(safe-area-inset-top)+3rem)] space-y-2">
       {/* The video's own shape, never taller than half the screen, so the controls and the panel show under it. */}
       <div className="relative mx-auto overflow-hidden rounded-[2px] bg-ink" style={{ aspectRatio: `${frameSize.width} / ${frameSize.height}`, width: `min(100%, calc(52dvh * ${aspect}))` }}>
         {url && <video ref={videoRef} src={url} playsInline muted preload="auto" className="absolute inset-0 h-full w-full" />}

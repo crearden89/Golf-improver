@@ -152,12 +152,13 @@ function ApiKeyCard() {
     <Card>
       <H2>AI swing coach</H2>
       <p>
-        Swing reviews use Claude. You need your own Anthropic API key: sign in at console.anthropic.com, add some credit (US$5 lasts a long
-        time, at about 5–10 US cents per review), and create a key.
+        Swing reviews and Deep analysis use Claude. You need your own Anthropic API key: sign in at console.anthropic.com, add some credit,
+        and create a key. A review costs about 5–10 US cents and a deep analysis about 50–70, so US$5 pays for about 50 reviews or 8 deep
+        analyses.
       </p>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm marker:text-pencil">
         <li>
-          Set a <strong>monthly spend limit</strong> in the Console: open Settings, then Limits. US$5 is plenty.
+          Set a <strong>monthly spend limit</strong> in the Console: open Settings, then Limits. US$5 is enough to start.
         </li>
         <li>The key is stored only on this phone. It isn’t included in backups. Anyone using your unlocked phone could see it.</li>
         <li>Only still frames from your swing are sent, not the whole video.</li>

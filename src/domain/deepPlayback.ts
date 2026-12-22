@@ -44,6 +44,19 @@ export function nearestFrame(timeS: number, fps: number): number {
   return Math.round(timeS * fps);
 }
 
+const MOMENTS = ['takeaway', 'top', 'downswingStart', 'impact', 'finish'] as const;
+
+/**
+ * The time on screen as the analysis counts it: on a key frame, that moment's own time. A file's frame can
+ * start a hair before the moment saved for it, and impact is often timed between two frames, so the plain
+ * time would name the part of the swing before the one on screen.
+ */
+export function momentTime(swing: Pick<DeepSwing, 'keyFrames' | 'times'>, timeS: number, fps: number): number {
+  const frame = nearestFrame(timeS, fps);
+  const moment = MOMENTS.find((m) => swing.keyFrames[m] === frame);
+  return moment ? swing.times[moment] : timeS;
+}
+
 export interface LiveNumbers {
   spineDeg: number | null;
   leadKneeDeg: number | null;
@@ -63,9 +76,10 @@ const NOTHING: LiveNumbers = { spineDeg: null, leadKneeDeg: null, trailKneeDeg: 
  * move them for reasons that aren't faults). The backswing timer counts up and stops at the top, the
  * downswing timer stops at impact, and the rhythm shows once both are known.
  */
-export function liveAt(swing: Pick<DeepSwing, 'window' | 'keyFrames' | 'times' | 'metrics' | 'live'>, t: number, fps: number): LiveNumbers {
+export function liveAt(swing: Pick<DeepSwing, 'window' | 'keyFrames' | 'times' | 'metrics' | 'live'>, timeS: number, fps: number): LiveNumbers {
   const { window: w, keyFrames: k, times, live } = swing;
-  const f = nearestFrame(t, fps);
+  const f = nearestFrame(timeS, fps);
+  const t = momentTime(swing, timeS, fps);
   if (f < w.startFrame) return NOTHING;
   const at = (series: number[], frame: number): number | null => series[frame - w.startFrame] ?? null;
   const angles = Math.min(f, k.finish);

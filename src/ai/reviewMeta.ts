@@ -24,6 +24,9 @@ export class ChargedError extends ReviewError {
   }
 }
 
+/** What the golfer is told a Deep analysis costs before it runs: an estimate (upgrade design). The page then shows what each run cost. */
+export const DEEP_COST = { bothSteps: 'About 50–70 US cents', coachingOnly: 'About 10 US cents' } as const;
+
 /** Approximate cost in US cents for token counts. */
 export function costCents(inputTokens: number, outputTokens: number): number {
   return Math.round(((inputTokens * PRICE.input + outputTokens * PRICE.output) / 1_000_000) * 100 * 10) / 10;

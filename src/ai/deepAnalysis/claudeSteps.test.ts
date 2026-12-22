@@ -3,7 +3,7 @@ import type { ClubPath, DeepAnalysis, DeepCoaching, DeepSwing } from '../../doma
 import type { CheckResults } from '../../domain/deepChecks';
 import { CHECK_KEYS } from './prompts';
 import { ChargedError, ReviewError, costCents } from '../reviewMeta';
-import { finishPending, markClub, writeCoach, type ClubFound } from './claudeSteps';
+import { finishPending, hasOlderSteps, markClub, writeCoach, type ClubFound } from './claudeSteps';
 import type { CoachWritten } from './coachWriter';
 
 const checks = (passed: number) => Object.fromEntries(CHECK_KEYS.map((k, i) => [k, i < passed])) as CheckResults;
@@ -160,6 +160,25 @@ describe('writing the coaching (spec 10 and "User flow" 2)', () => {
       throw new DOMException('Cancelled', 'AbortError');
     };
     await expect(writeCoach({ swings, apiKey: 'test-key', online: true, write: cancel })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('results from an older version (upgrade design)', () => {
+  const done = { status: 'done', model: 'claude-test', inputTokens: 1, outputTokens: 1 };
+  const saved = (over: object) => ({ pipelineVersion: 1, club: done, coach: done, ...over }) as unknown as DeepAnalysis;
+
+  it('are worth running again when a Claude step ran in the older version', () => {
+    expect(hasOlderSteps(saved({}), 2)).toBe(true);
+    expect(hasOlderSteps(saved({ coach: PENDING }), 2)).toBe(true);
+    expect(hasOlderSteps(saved({ club: PENDING }), 2)).toBe(true);
+  });
+
+  it('are not when nothing has been asked of Claude yet, since finishing them uses this version', () => {
+    expect(hasOlderSteps(saved({ club: PENDING, coach: PENDING }), 2)).toBe(false);
+  });
+
+  it('are not older at all when they come from this version', () => {
+    expect(hasOlderSteps(saved({ pipelineVersion: 2 }), 2)).toBe(false);
   });
 });
 

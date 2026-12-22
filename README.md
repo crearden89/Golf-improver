@@ -17,7 +17,7 @@ The look is a pocket yardage book: cream paper, ink, a green cover, and pencil m
 ## Using it on your phone
 1. Open the app's web address in Safari (iPhone) or Chrome (Android).
 2. Tap Share, then **Add to Home Screen**. It then opens like a normal app and works offline (except AI reviews).
-3. For AI swing reviews, add your Anthropic API key in Settings. Set a monthly spend limit in the Anthropic Console. Each review costs about 5–10 US cents.
+3. For AI swing reviews, add your Anthropic API key in Settings. Set a monthly spend limit in the Anthropic Console. Each review costs about 5–10 US cents, and each Deep analysis about 50–70.
 
 ## For developers
 ```bash

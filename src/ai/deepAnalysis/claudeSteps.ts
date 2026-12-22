@@ -98,6 +98,12 @@ export async function writeCoach({
   }
 }
 
+/** Versions differ only in the Claude steps so far, so with neither done, nothing here is from an older one. */
+const nothingFromClaude = (a: DeepAnalysis): boolean => a.club.status === 'pending' && a.coach.status === 'pending';
+
+/** Whether running again would add something: these results came from an older version's Claude steps. */
+export const hasOlderSteps = (a: DeepAnalysis, version: number): boolean => a.pipelineVersion < version && !nothingFromClaude(a);
+
 /**
  * spec "User flow" 2: Finish when online runs steps 4 and 6 where they're still pending, from the
  * saved swings, so nothing is tracked again ("Errors and edge cases": Claude steps can be retried
@@ -120,10 +126,7 @@ export async function finishPending({
   write(swing: DeepSwing, apiKey: string): Promise<CoachWritten>;
 }): Promise<DeepAnalysis> {
   let next = analysis;
-  if (analysis.club.status === 'pending' && analysis.coach.status === 'pending') {
-    // Versions differ only in the Claude steps so far, and neither has run: nothing here is from the older one.
-    next = { ...next, pipelineVersion: version };
-  }
+  if (nothingFromClaude(analysis)) next = { ...next, pipelineVersion: version };
   if (analysis.club.status === 'pending') {
     const m = await markClub({ swings: next.swings, apiKey, online, locate });
     next = { ...next, swings: m.swings, club: m.club, costCents: next.costCents + m.costCents };

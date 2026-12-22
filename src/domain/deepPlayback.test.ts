@@ -11,6 +11,7 @@ import {
   flashOpacity,
   liveAt,
   liveRows,
+  momentTime,
   nearestFrame,
   pathOpacity,
   phaseAt,
@@ -52,6 +53,34 @@ describe('the phase pill (spec 11)', () => {
     expect(phaseAt(14.05, times)).toBe('Follow-through');
     expect(phaseAt(15.233, times)).toBe('Finish');
     expect(phaseAt(16.233, times)).toBe('Done');
+  });
+});
+
+describe('the time on screen as the analysis counts it (upgrade design)', () => {
+  // The app saves whole-frame moments unrounded. Impact here was timed between frames 412 (13.733 s) and 413.
+  const saved = { keyFrames, times: { ...times, top: 377 / 30, finish: 457 / 30 } };
+  const pill = (timeS: number) => phaseAt(momentTime(saved, timeS, 30), saved.times);
+
+  it('names the moment on its own frame, not the part before it', () => {
+    expect(pill(412 / 30)).toBe('Impact');
+    // WebM keeps whole milliseconds, so frame 457 starts at 15.233 s, a hair before 457 ÷ 30.
+    expect(pill(15.233)).toBe('Finish');
+    expect(pill(12.566)).toBe('Top');
+  });
+
+  it('shows the impact frame’s own angles, with the rhythm already in', () => {
+    // 13.75 s rounds to frame 413, but frame 412 is the one on screen.
+    const live = liveAt(swing, 412 / 30, 30);
+    expect(live.spineDeg).toBe(412 - START);
+    expect(live.tempo).toBe(1.851);
+    expect(live.downswingS).toBeCloseTo(13.75 - 12.633, 6);
+    expect(liveAt(swing, 411 / 30, 30).tempo).toBeNull();
+  });
+
+  it('leaves every other frame’s time alone', () => {
+    expect(momentTime(saved, 411 / 30, 30)).toBe(411 / 30);
+    expect(pill(411 / 30)).toBe('Downswing');
+    expect(momentTime(saved, 14.2, 30)).toBe(14.2);
   });
 });
 

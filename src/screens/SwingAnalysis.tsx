@@ -1,14 +1,16 @@
-import { useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSetting } from '../db/db';
 import { addDrillToWeek } from '../db/actions';
-import type { DeepAnalysis, DeepCoaching, DeepSwing, Profile, SwingClip } from '../domain/types';
+import type { DeepAnalysis, DeepCoaching, DeepSwing, Profile, SeenNote, SwingClip } from '../domain/types';
 import { DRILLS } from '../domain/drills';
 import { checkValues } from '../domain/deepMetrics';
 import { rankSwings, roughNotes, whatsDifferent } from '../domain/deepChecks';
+import { MOMENT_NAMES, keyMoments, type MomentKey } from '../domain/keyMoments';
 import { whyNoDeepAnalysis } from '../domain/deepEligibility';
 import { BENCHMARK_NOTE, BENCHMARK_SOURCES, BENCHMARKS_RETRIEVED, benchmarkFor } from '../domain/deepBenchmarks';
+import { DEEP_COST } from '../ai/reviewMeta';
 import { STEPS, type BallPrompt, type RunProgress } from '../ai/deepAnalysis/run';
 import { activeRunClipId, answerBall, cancelDeepRun, clearRunStatus, finishDeepRun, runStatus, startDeepRun, subscribe } from '../ai/deepAnalysis/runStore';
 import { Button, Card, H2, Label, LinkButton, Page, Pill } from '../components/ui';
@@ -16,7 +18,8 @@ import { IconTick } from '../components/icons';
 import { DeepTable } from '../components/DeepTable';
 import { TimingChart } from '../components/TimingChart';
 import { TrackingStills } from '../components/TrackingStills';
-import { CoachPlayer } from '../components/CoachPlayer';
+import { CoachPlayer, type CoachPlayerHandle } from '../components/CoachPlayer';
+import { OlderResults } from '../components/OlderResults';
 import { fmtDate, fmtShort, plural } from '../format';
 
 /**
@@ -31,6 +34,7 @@ export default function SwingAnalysis() {
   const analysis = useLiveQuery(() => db.analyses.where('clipId').equals(clipId).first().then((a) => a ?? null), [clipId]);
   const status = useSyncExternalStore(subscribe, () => runStatus(clipId));
   const runningClip = useSyncExternalStore(subscribe, activeRunClipId);
+  const hasKey = useLiveQuery(async () => !!(await getSetting('anthropicApiKey')), []);
 
   if (clip === undefined || profile === undefined || analysis === undefined) return <Page title="Deep analysis">Loading…</Page>;
   if (!clip || !profile) return <Page title="Deep analysis">Swing not found.</Page>;
@@ -87,9 +91,11 @@ export default function SwingAnalysis() {
 
       {!running && canRunAgain && (
         <div>
-          <Button variant="secondary" className="w-full" onClick={run} disabled={runningClip !== null}>
-            Run again
+          <Button variant="secondary" className="w-full flex-col gap-0!" onClick={run} disabled={runningClip !== null}>
+            <span>Run again</span>
+            {hasKey && <span className="text-sm font-normal normal-case tracking-normal">{DEEP_COST.bothSteps}</span>}
           </Button>
+          <OlderResults analysis={analysis} />
           {runningClip !== null && runningClip !== clipId && <p className="mt-1.5 text-sm text-pencil">Another swing is being analysed. Try again when it’s done.</p>}
         </div>
       )}
@@ -124,7 +130,7 @@ function Progress({ progress }: { progress: RunProgress }) {
       <p aria-live="polite" className="mt-2 min-h-6 font-display text-lg tabular-nums">
         {progress.total ? `Frame ${progress.done ?? 0} of ${progress.total}` : STEPS[current]?.claude ? 'Waiting for Claude…' : ''}
       </p>
-      <p className="mt-1 text-sm text-pencil">Usually 30–90 seconds. Keep Circled open; your video stays on this phone.</p>
+      <p className="mt-1 text-sm text-pencil">This can take a few minutes. Keep Circled open; your video stays on this phone.</p>
       <Button variant="secondary" className="mt-3 w-full" onClick={cancelDeepRun}>
         Cancel
       </Button>
@@ -162,6 +168,11 @@ function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profil
   const swing = analysis.swings[index];
   const notes = roughNotes(swing);
   const several = analysis.swings.length > 1;
+  const player = useRef<CoachPlayerHandle>(null);
+  const showMoment = (moment: MomentKey) => {
+    const frame = keyMoments(swing).find((m) => m.key === moment)?.frame;
+    if (frame !== undefined) player.current?.showFrame(frame);
+  };
 
   return (
     <>
@@ -219,7 +230,7 @@ function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profil
       {clip.kind === 'video' && (
         <section>
           <H2>Coach player</H2>
-          <CoachPlayer key={index} blob={clip.blob} analysis={analysis} swing={swing} swingNumber={index + 1} />
+          <CoachPlayer key={index} ref={player} blob={clip.blob} analysis={analysis} swing={swing} swingNumber={index + 1} />
         </section>
       )}
 
@@ -238,7 +249,7 @@ function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profil
         <H2>Your coaching</H2>
         {analysis.coaching &&
           (index === best ? (
-            <CoachingText coaching={analysis.coaching} />
+            <CoachingText coaching={analysis.coaching} onShowMoment={showMoment} />
           ) : (
             <p className="mb-2">Your coaching is for your best swing, swing {best + 1}. Pick it above to read it.</p>
           ))}
@@ -263,8 +274,8 @@ function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profil
  * spec "User flow" 3.6–3.7 and spec 10: the coaching as Claude wrote it, shown only once the code
  * checked it against the numbers (validateCoaching).
  */
-function CoachingText({ coaching }: { coaching: DeepCoaching }) {
-  const { strongPoints, mainFix, drills, howToCheck, styleMatch } = coaching;
+function CoachingText({ coaching, onShowMoment }: { coaching: DeepCoaching; onShowMoment: (moment: MomentKey) => void }) {
+  const { strongPoints, mainFix, drills, howToCheck, seen, styleMatch } = coaching;
   return (
     <div className="space-y-4">
       <div>
@@ -300,6 +311,7 @@ function CoachingText({ coaching }: { coaching: DeepCoaching }) {
         <Label>How to tell it’s working</Label>
         <p className="mt-1">{howToCheck}</p>
       </div>
+      {seen && <WhatClaudeSaw notes={seen} onShowMoment={onShowMoment} />}
       <div>
         <Label>Style match</Label>
         {styleMatch.player.toLowerCase() === 'none' ? (
@@ -310,6 +322,37 @@ function CoachingText({ coaching }: { coaching: DeepCoaching }) {
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Upgrade design: what Claude noticed in the stills of the key moments that the nine checks don't measure.
+ * It's marked as seen, not measured, and each note leads to its moment, so the golfer can judge it too.
+ */
+function WhatClaudeSaw({ notes, onShowMoment }: { notes: SeenNote[]; onShowMoment: (moment: MomentKey) => void }) {
+  return (
+    <div>
+      <Label>What Claude saw</Label>
+      {notes.length === 0 ? (
+        <p className="mt-1">Claude looked at pictures of your swing and had nothing to add to the checks.</p>
+      ) : (
+        <>
+          <p className="text-sm text-pencil">Seen in pictures of your swing, not measured.</p>
+          <ul className="mt-2 space-y-3">
+            {notes.map((n, i) => (
+              <li key={`${i}-${n.title}`}>
+                <Pill tone={n.kind === 'good' ? 'course' : 'ink'}>{n.kind === 'good' ? 'Keep it' : 'Later, after your one fix'}</Pill>
+                <p className="mt-1 font-semibold">{n.title}</p>
+                <p>{n.text}</p>
+                <Button variant="ghost" className="min-h-11! px-0!" onClick={() => onShowMoment(n.moment)}>
+                  Show me: {MOMENT_NAMES[n.moment]}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
@@ -416,7 +459,7 @@ function FinishWhenOnline({ clip, profile, analysis }: { clip: SwingClip & { id:
         }}
       >
         <span>Finish when online</span>
-        <span className="text-sm font-normal normal-case tracking-normal">{analysis.club.status === 'pending' ? 'About 20 US cents' : 'A few US cents'}</span>
+        <span className="text-sm font-normal normal-case tracking-normal">{analysis.club.status === 'pending' ? DEEP_COST.bothSteps : DEEP_COST.coachingOnly}</span>
       </Button>
       {hasKey === false ? (
         <p className="mt-1.5 text-sm">

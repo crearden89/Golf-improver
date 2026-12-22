@@ -10,11 +10,12 @@ import type { Profile, SwingClip, SwingReview } from '../domain/types';
 import { parseHeightCm, whyNoDeepAnalysis } from '../domain/deepEligibility';
 import { activeRunClipId, clearRunStatus, runStatus, startDeepRun, subscribe } from '../ai/deepAnalysis/runStore';
 import { DEFAULT_FRAME_COUNT, evenFramesFromVideo, frameFromPhoto, framesFromVideo, type Frame } from '../ai/frames';
-import { REVIEW_MODEL, ReviewError, costCents } from '../ai/reviewMeta';
+import { DEEP_COST, REVIEW_MODEL, ReviewError, costCents } from '../ai/reviewMeta';
 import { Button, LinkButton, Card, H2, Label, Page, Pill, Segmented, inputClass } from '../components/ui';
 import { IconCross, IconTick } from '../components/icons';
 import { ANGLE_LABEL, useObjectUrl } from '../components/media';
 import { VideoControls } from '../components/VideoControls';
+import { OlderResults } from '../components/OlderResults';
 import { downloadBlob } from '../db/backup';
 import { fmtDate, plural } from '../format';
 
@@ -294,7 +295,7 @@ function DeepAnalysisCard({ clip, profile, hasKey }: { clip: SwingClip & { id: n
     <Card>
       <H2>Deep analysis</H2>
       <p className="text-sm text-pencil">
-        Tracks your body on this phone, measures your swing and checks it against the pros. Claude gets about 30 still pictures and the numbers, never the video.
+        Tracks your body on this phone, measures your swing and checks it against the pros. Claude gets about 50 still pictures and the numbers, never the video.
       </p>
 
       {analysis && (
@@ -383,8 +384,9 @@ function DeepAnalysisCard({ clip, profile, hasKey }: { clip: SwingClip & { id: n
 
           <Button className="mt-2 w-full flex-col gap-0!" onClick={run} disabled={!!why || busyElsewhere}>
             <span>{analysis ? 'Run again' : 'Run deep analysis'}</span>
-            {hasKey && <span className="text-sm font-normal normal-case tracking-normal">About 20 US cents</span>}
+            {hasKey && <span className="text-sm font-normal normal-case tracking-normal">{DEEP_COST.bothSteps}</span>}
           </Button>
+          {!why && analysis && <OlderResults analysis={analysis} />}
           {why && <p className="mt-1.5 text-sm">{why}</p>}
           {!why && busyElsewhere && <p className="mt-1.5 text-sm">Another swing is being analysed. Try again when it’s done.</p>}
           {!why && !hasKey && (
