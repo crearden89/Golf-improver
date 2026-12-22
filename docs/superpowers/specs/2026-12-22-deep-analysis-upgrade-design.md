@@ -1,6 +1,6 @@
 # Deep analysis upgrade: a closer club line, and coaching that looks at the swing
 
-Written 22/12/2026. It changes parts of `2026-12-13-deep-analysis-design.md` ("the spec"); everything it doesn't mention stays as that document says. Built on the branch and not published: publishing waits for the owner's yes.
+Written 22/12/2026. It changes parts of `2026-12-13-deep-analysis-design.md` ("the spec"); everything it doesn't mention stays as that document says. Built on the branch and not published. The design was the builder's call, made so there was something to judge; the owner decides whether it is published.
 
 ## What was asked, and why
 
@@ -29,7 +29,7 @@ Pointing test: drawn golfers with the clubhead at a random spot, positions writt
 ## Approaches
 
 1. **Change the model name only.** Cheapest. Claude would still get small pictures with the club cut off, and the coaching still wouldn't look at the swing.
-2. **Better pictures for the club, and key moments for the coach, in the same two calls.** Costs more per run. Keeps the spec's rule of two calls. **Chosen.**
+2. **Better pictures for the club, and key moments for the coach, in the same two calls.** Costs more per run. Keeps the spec's rule of two calls. **Chosen, by the builder.**
 3. **Option 2 plus a second look:** Claude marks the club, then gets close-ups of the hard frames. Probably the closest line, but it is a third call, takes longer and costs more. Kept as a later option, once a real run shows it's needed.
 
 ## The design
@@ -40,7 +40,8 @@ Pointing test: drawn golfers with the clubhead at a random spot, positions writt
 - The reply is streamed, so a long wait doesn't look like a dead connection.
 - The new model can stop without an answer that fits the schema. That reply is thrown away and the request is sent once more. A second failure is reported in plain words.
 - The answer is read from the last block of text, because a hand-over to another model can leave an unfinished one before it.
-- **Honest cost:** a call that was charged but couldn't be used now counts in "Claude cost about…". Before, it showed as free.
+- **Honest cost:** a call that was charged but couldn't be used now counts in "Claude cost about…". Before, it showed as free. A refusal counts only once Claude had started answering, which is when Anthropic charges for one.
+- **When the money runs out:** reaching the monthly spend limit, or running out of credit, now says so and says what to do. A run costs about three times as much as before, so this is likelier, and the golfer used to see Anthropic's raw error.
 
 ### The club line (replaces spec 8.1 to 8.3 where they differ)
 
@@ -52,22 +53,25 @@ Pointing test: drawn golfers with the clubhead at a random spot, positions writt
 
 ### What the coach sees (adds to spec 10)
 
-- Six clean stills with the coaching call: set-up, halfway back, top, halfway down, impact and finish. "Halfway" is when the hands are level with the hips. All six share one crop, so a change between them is a real one. Each has its name and time printed above it, with no lines or grid.
+- Six clean stills with the coaching call: set-up, halfway back, top, halfway down, impact and finish. "Halfway" is when the hands are level with the hips. All six share one crop, so a change between them is a real one. A short line of text in front of each gives its name and time; nothing is drawn on the picture. A moment that can't be found is left out, not guessed.
 - A new, optional list of up to three things Claude can see that the nine checks don't measure. Each belongs to one of those moments and is either worth keeping or for later. At most one is for later.
 - **The one fix doesn't change.** It still rests on a measured check that failed and isn't a rough one. Claude may use the pictures to explain it.
-- A note is dropped, with no second paid call, if it names a moment that wasn't sent, has a number in it (only the app measures), says left or right (only lead and trail are safe for a left-hander), or is too long.
+- A note is dropped, with no second paid call, if it names a moment that wasn't sent, has a number or a measurement in it, in digits or in words (only the app measures), says left or right (only lead and trail are safe for a left-hander), is too long, or is a second one for later.
 - If the pictures can't be drawn, the coaching is written from the numbers alone, as today.
 
 ### The results page
 
-- A "What Claude saw" part after "How to tell it's working", marked as seen in the pictures and not measured. Each note has a button that takes the coach player to that moment.
-- Older results say they came from an earlier version and that Run again gives the new one.
+- A "What Claude saw" part after "How to tell it's working", marked as seen in the pictures and not measured. Each note has a button that takes the coach player to that moment. If Claude looked and had nothing to add, the page says that.
+- The player names the moment it stops on. A video frame can start a hair before the time saved for it, so "Show me: Finish" first landed on "Follow-through".
+- The play button follows the video. It used to stay on "Pause" when a clip ended, so playing it again took two taps.
+- Older results say that Deep analysis has been updated since, and what running it again adds. Results Claude hasn't worked on yet don't.
 - The one-page report stays as it is: it is already full.
 
 ### Words and costs
 
 - "About 30 still pictures" becomes "about 50".
 - "About 20 US cents" becomes "About 50–70 US cents". This is worked out, not measured: about 63,000 tokens of club pictures is about 25 cents, the six coach pictures about 3, and the rest is Claude's thinking and writing. The app shows the real cost after each run.
+- Settings says what US$5 pays for (about 50 reviews or 8 deep analyses), and now gives the Console's current address and the name of its Spend limits page.
 - "Usually 30–90 seconds" becomes "This can take a few minutes", because the pictures are bigger and nothing has been timed.
 
 ## What this changes in the spec

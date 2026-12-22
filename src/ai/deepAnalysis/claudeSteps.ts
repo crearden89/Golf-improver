@@ -98,8 +98,8 @@ export async function writeCoach({
   }
 }
 
-/** Versions differ only in the Claude steps so far, so with neither done, nothing here is from an older one. */
-const nothingFromClaude = (a: DeepAnalysis): boolean => a.club.status === 'pending' && a.coach.status === 'pending';
+/** Versions differ only in the Claude steps so far, so with nothing from either, nothing here is from an older one. A step that ended with no model was never asked (coachingBlocker). */
+const nothingFromClaude = (a: DeepAnalysis): boolean => [a.club, a.coach].every((s) => s.status === 'pending' || s.model === null);
 
 /** Whether running again would add something: these results came from an older version's Claude steps. */
 export const hasOlderSteps = (a: DeepAnalysis, version: number): boolean => a.pipelineVersion < version && !nothingFromClaude(a);

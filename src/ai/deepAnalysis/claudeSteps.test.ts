@@ -177,6 +177,17 @@ describe('results from an older version (upgrade design)', () => {
     expect(hasOlderSteps(saved({ club: PENDING, coach: PENDING }), 2)).toBe(false);
   });
 
+  it('tell a step Claude was never asked for from one it tried', () => {
+    // Too few checks passed for any coaching, so only the club step was ever waiting (coachingBlocker).
+    const neverAsked = { ...PENDING, status: 'failed', message: 'x' };
+    expect(hasOlderSteps(saved({ club: PENDING, coach: neverAsked }), 2)).toBe(false);
+    expect(hasOlderSteps(saved({ club: done, coach: neverAsked }), 2)).toBe(true);
+    // Tried twice and left out: a newer version may do better.
+    expect(hasOlderSteps(saved({ club: PENDING, coach: { ...done, status: 'failed' } }), 2)).toBe(true);
+    // Charged for, but it gave nothing to keep.
+    expect(hasOlderSteps(saved({ club: { ...done, status: 'pending' }, coach: PENDING }), 2)).toBe(false);
+  });
+
   it('are not older at all when they come from this version', () => {
     expect(hasOlderSteps(saved({ pipelineVersion: 2 }), 2)).toBe(false);
   });

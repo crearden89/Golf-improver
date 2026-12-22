@@ -73,6 +73,18 @@ export async function askClaude(call: ClaudeCall): Promise<ClaudeReply> {
   throw failed(UNEXPECTED);
 }
 
+/**
+ * What to tell the golfer when Anthropic stops for money. Their own monthly limit (Settings asks them to
+ * set one) and an empty balance both come back as a "bad request", so only the API's words tell them from
+ * a fault in ours. If those words ever change, the golfer sees them as they are.
+ */
+function moneyProblem(e: InstanceType<typeof Anthropic.APIError>): string | null {
+  const said = e.apiMessage ?? '';
+  if (said.startsWith('You have reached your specified')) return 'You’ve reached the monthly spend limit on your Anthropic account. Raise it in the Console, or wait until next month.';
+  if (e.status === 402 || said.includes('credit balance is too low')) return 'Your Anthropic account is out of credit, or its payment details need fixing. Check Billing in the Console, then try again.';
+  return null;
+}
+
 /** One request, with every problem in words the golfer can act on. */
 async function send(call: ClaudeCall) {
   if (call.signal?.aborted) throw cancelled();
@@ -103,6 +115,8 @@ async function send(call: ClaudeCall) {
   } catch (e) {
     // The SDK reports Cancel as an API error; it is the golfer's choice, not a fault.
     if (call.signal?.aborted) throw cancelled();
+    const money = e instanceof Anthropic.APIError ? moneyProblem(e) : null;
+    if (money) throw new ReviewError(money);
     if (e instanceof Anthropic.AuthenticationError) throw new ReviewError('Your API key was not accepted. Check it in Settings.');
     if (e instanceof Anthropic.PermissionDeniedError) throw new ReviewError('This API key does not have permission. Check your Anthropic Console account.');
     if (e instanceof Anthropic.RateLimitError) throw new ReviewError('Too many requests right now. Wait a minute and try again.');

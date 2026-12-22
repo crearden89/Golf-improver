@@ -95,8 +95,25 @@ In the order they were made. "Task N" is the step of the build order in the desi
 - Task 10: Ruling: the e2e fails on console errors as well as page errors — catches the released-video class of bug from Task 8 — if wrong, a harmless console message in a later change fails the smoke test.
 - Task 10: Ruling: fixed outside the brief: the round-2 bag check in e2e/smoke.mjs now waits up to 5 s for Settings to read the bag back — it counted the link the moment the heading appeared, racing the bag's database read (Settings draws "No carries yet" until the read finishes); it failed once in the final pass and passed with the wait — none: a real save failure still fails after 5 s.
 
+## Decisions made in the upgrade of 22/12/2026
+
+The design is `2026-12-22-deep-analysis-upgrade-design.md` (this folder). These are the calls it doesn't explain.
+
+- Upgrade: Ruling: built on the branch before the owner had seen the design — nothing is published until they say so — if wrong, the commits are reverted.
+- Upgrade: Ruling: Deep analysis has its own model constant and the quick AI coach keeps its own — only Deep analysis was asked about — if wrong, one constant.
+- Upgrade: Ruling: effort is set to medium in the code, not left to the default, which differs between models — the model guide says to start there — if wrong, a run costs a little more at high.
+- Upgrade: Ruling: a reply that couldn't be made to fit the schema is asked for once more, and both are counted — the API documents that asking again can work — if wrong, one extra paid call before the golfer is told.
+- Upgrade: Ruling: halfway back and halfway down are the closer of the two frames either side of the hands passing the hips; golden frames 328 and 406 — read off the raw data — if wrong, the still is one frame out.
+- Upgrade: Ruling: a bad "what Claude saw" note is dropped, never sent back — notes are an extra, and a second call would cost money — if wrong, the golfer sees fewer notes.
+- Upgrade: Ruling: `pipelineVersion` 2 marks changes in the Claude steps as well as the measuring, and results with nothing from Claude yet aren't called older — if wrong, the "updated since" note shows when it shouldn't, or doesn't.
+- Upgrade: Ruling: the spend limit and empty credit are told apart from other bad requests by Anthropic's own words, because the API gives them no code — if those words change, the golfer sees Anthropic's wording again.
+- Upgrade: Ruling: the smoke test works out where the clubhead is on each still separately from the app's code, and fails if a saved mark is more than 3 px from it — a mistake in turning still pixels into video pixels would otherwise pass — none.
+
 ## Findings
 
+- Upgrade: Finding: the crop that was live cut off 2 of the golden swing's 31 clubhead positions, and 9 of 30 with a club 25% longer (about a driver). A cause in our pictures, not in how Claude reads them. How much it changed real runs isn't known.
+- Upgrade: Finding: a slow swing was cut to 26 stills, and the line drawn through them was 14.4 px out on average even with every mark perfect.
+- Upgrade: Finding: the clean-up of the club marks (spec 8.4) catches only the wildest wrong ones. On the golden swing with 1 mark in 10 put 200 px out, it kept 2.9 of 3.7; at 80 px out, nearly all. Before the upgrade it kept more (2.0 of 2.1). It rarely drops a good one: with a club 25% longer, one mark just after impact. Left as it is, because tightening it needs marks from real runs. A kink in the drawn line is the sign to look for.
 - Task 5: Finding: the golden finish (frame 457, 15.233 s) is set by a one-frame glitch in the session's shake data (frame 457 shift [30.5, 2.2] against about [8.5, −41.4] either side; also 479). With those two frames smoothed, reference maths gives finish 446 (14.867 s). Golden file and code left unchanged (the golden is the gate). Expect about 14.87 s on a real run; the finish isn't used by any check or the score. Worth knowing for the spec 13.7 test.
 
 ## Fixed in the final review
@@ -109,8 +126,14 @@ The final review was a self-review by the builder, not a fresh reviewer.
 - Before publishing (prompt-loop and red-team review): the Deep analysis card now says before Run that Claude gets about 30 still pictures and the numbers, never the video — it only said the video stays on the phone; smoke-test check RED→GREEN.
 - Before publishing: the smoke test fails on any request to a site other than the app and Claude (shown to catch a banned address first), and the club-path code no longer names the owner.
 
+- Upgrade review (a self-review): fixed results whose coaching Claude was never asked for being called older — claudeSteps.test "tell a step Claude was never asked for from one it tried" RED→GREEN.
+- Upgrade review: fixed the golfer seeing Anthropic's raw error when their spend limit is reached or their credit runs out — claude.test "says what to do when …" (4 cases) RED→GREEN.
+
 ## Small things left for later
 
+- Upgrade: minor (deferred): the quick AI coach still shows Anthropic's raw error in those two cases; its code was out of bounds for this work.
+- Upgrade: minor (deferred): if a second model takes over part-way through a reply, the first one's share isn't in "Claude cost about…".
+- Upgrade: minor (deferred): a swing with no pause at the top would show "Downswing" after "Show me: Top".
 - Final: minor (deferred): "Hips face the target" shows "-3°" with a hyphen, not a true minus sign.
 - Final: minor (deferred): "Where these numbers come from" always says the picture was levelled using the grass, even when no grass line was found.
 - Final: minor (deferred): the report's colour legend follows the profile's handedness, not the handedness saved with the analysis (differs only if it's changed after a run).
@@ -121,6 +144,7 @@ The final review was a self-review by the builder, not a fresh reviewer.
 
 These need a real iPhone: see the manual test in section 13.7 of the design.
 
+- Upgrade: how much closer the club line is, what a run costs and how long it takes, all from a real Claude call. None has been made with the new pictures. The test is in the upgrade design under "Not proven".
 - Task 9: not known yet: whether iPhone Safari's Save to Files honours @page A4 with margin 0 and print-color-adjust — needs a real iPhone (spec 13.7) — if not, the PDF may get margins or a white background.
 - Whether iPhone Safari reliably fires the video's `loadeddata` and `seeked` events as the app steps through the frames — if not, a run stalls on the video (Cancel still stops it).
 - How long a run takes on a phone, and whether memory holds with the pose model (9.4 MB) and the MediaPipe engine (14.8 MB) loaded.

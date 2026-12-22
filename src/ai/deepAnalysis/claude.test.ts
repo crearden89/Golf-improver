@@ -178,6 +178,19 @@ describe('askClaude (spec 8.3 and 10)', () => {
     await expect(askClaude(call)).rejects.toThrow('API key was not accepted');
   });
 
+  it.each([
+    // The monthly limit Settings asks the golfer to set comes back as a "bad request" (API docs, "Setting your own spend limit").
+    ['the golfer’s monthly limit is reached', 400, 'invalid_request_error', 'You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.', 'You’ve reached the monthly spend limit on your Anthropic account. Raise it in the Console, or wait until next month.'],
+    ['a workspace’s limit is reached', 400, 'invalid_request_error', 'You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.', 'You’ve reached the monthly spend limit on your Anthropic account. Raise it in the Console, or wait until next month.'],
+    ['the credit runs out', 400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.', 'Your Anthropic account is out of credit, or its payment details need fixing. Check Billing in the Console, then try again.'],
+    ['the payment details are wrong', 402, 'billing_error', 'There is an issue with your billing.', 'Your Anthropic account is out of credit, or its payment details need fixing. Check Billing in the Console, then try again.'],
+  ])('says what to do when %s', async (_when, status, type, message, words) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ type: 'error', error: { type, message } }), { status, headers: { 'content-type': 'application/json' } }));
+    const e = await failure(askClaude(call));
+    expect(e).toBeInstanceOf(ReviewError);
+    expect((e as ReviewError).message).toBe(words);
+  });
+
   it('says so in plain words when the connection drops part-way', async () => {
     const dropped = events(message()).slice(0, 3);
     // Closed early, with no error of its own.
