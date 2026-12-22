@@ -8,13 +8,10 @@ import type { ClaudeStep, ClubPath, DeepAnalysis, DeepCoaching, DeepSwing } from
 import type { CoachWritten } from './coachWriter';
 import { checkValues } from '../../domain/deepMetrics';
 import { coachingBlocker, rankSwings } from '../../domain/deepChecks';
-import { ReviewError, costCents } from '../reviewMeta';
+import { ChargedError, ReviewError, costCents, type Spent } from '../reviewMeta';
 
-export interface ClubFound {
+export interface ClubFound extends Spent {
   clubPath: ClubPath;
-  model: string;
-  inputTokens: number;
-  outputTokens: number;
 }
 
 export const PENDING_STEP = { status: 'pending', model: null, inputTokens: 0, outputTokens: 0 } as const;
@@ -26,6 +23,11 @@ export function bestSwingIndex(swings: DeepSwing[]): number {
 
 const isCancel = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 const reason = (e: unknown) => (e instanceof ReviewError ? e.message : `Something went wrong: ${e instanceof Error ? e.message : String(e)}`);
+/** A step that didn't finish: saved for later with the reason, and with its cost if Claude charged for it. */
+function waiting(e: unknown): { step: ClaudeStep; costCents: number } {
+  const spent = e instanceof ChargedError ? e.spent : null;
+  return { step: { ...PENDING_STEP, ...spent, message: reason(e) }, costCents: spent ? costCents(spent.inputTokens, spent.outputTokens) : 0 };
+}
 
 /**
  * Step 4 (spec 8): Claude marks the clubhead on the best swing, the one the coaching is written
@@ -54,7 +56,8 @@ export async function markClub({
     };
   } catch (e) {
     if (isCancel(e)) throw e;
-    return { swings, club: { ...PENDING_STEP, message: reason(e) }, costCents: 0 };
+    const w = waiting(e);
+    return { swings, club: w.step, costCents: w.costCents };
   }
 }
 
@@ -90,7 +93,8 @@ export async function writeCoach({
     return { coaching: w.coaching, coach: { status: 'done', ...spent }, costCents: cost };
   } catch (e) {
     if (isCancel(e)) throw e;
-    return { coaching: null, coach: { ...PENDING_STEP, message: reason(e) }, costCents: 0 };
+    const w = waiting(e);
+    return { coaching: null, coach: w.step, costCents: w.costCents };
   }
 }
 

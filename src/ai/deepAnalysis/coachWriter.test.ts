@@ -3,7 +3,7 @@ import type { DeepSwing } from '../../domain/types';
 import { checkValues } from '../../domain/deepMetrics';
 import { countPassed, judgeChecks } from '../../domain/deepChecks';
 import { describeFlight } from '../../domain/handedness';
-import { ReviewError } from '../reviewMeta';
+import { ChargedError, ReviewError } from '../reviewMeta';
 import { CHECK_KEYS, COACH_SCHEMA, coachSystemPrompt, coachUserPrompt } from './prompts';
 import type { ClaudeCall, ClaudeReply } from './claude';
 import { coachInput, writeCoaching } from './coachWriter';
@@ -92,6 +92,23 @@ describe('writing the coaching (spec 10)', () => {
     const out = await writeCoaching({ apiKey: 'test-key', input, checks, signal }, ask);
     expect(ask).toHaveBeenCalledTimes(2);
     expect(out).toEqual({ coaching: null, problems: ['the main fix (hipTurnBack) is a low-confidence check'], model: 'claude-test', inputTokens: 4000, outputTokens: 1600 });
+  });
+
+  it('keeps the first try’s cost when the second fails', async () => {
+    const call = { apiKey: 'test-key', input: inputOf(), checks, signal };
+    const once = () => vi.fn<(call: ClaudeCall) => Promise<ClaudeReply>>().mockResolvedValueOnce(reply(lowFix));
+    // The second try never got an answer…
+    const lost = await writeCoaching(call, once().mockRejectedValueOnce(new ReviewError('We lost the connection.'))).catch((e: unknown) => e);
+    expect(lost).toBeInstanceOf(ChargedError);
+    expect(lost).toMatchObject({ message: 'We lost the connection.', spent: { model: 'claude-test', inputTokens: 2000, outputTokens: 800 } });
+    // …or was charged for too.
+    const charged = new ChargedError('The review was cut short.', { model: 'claude-other', inputTokens: 100, outputTokens: 10 });
+    expect(await writeCoaching(call, once().mockRejectedValueOnce(charged)).catch((e: unknown) => e)).toMatchObject({
+      message: 'The review was cut short.',
+      spent: { model: 'claude-other', inputTokens: 2100, outputTokens: 810 },
+    });
+    // Cancel stays Cancel.
+    await expect(writeCoaching(call, once().mockRejectedValueOnce(new DOMException('Cancelled', 'AbortError')))).rejects.toMatchObject({ name: 'AbortError' });
   });
 
   it('passes Claude’s errors on', async () => {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ClubPath, DeepAnalysis, DeepCoaching, DeepSwing } from '../../domain/types';
 import type { CheckResults } from '../../domain/deepChecks';
 import { CHECK_KEYS } from './prompts';
-import { ReviewError, costCents } from '../reviewMeta';
+import { ChargedError, ReviewError, costCents } from '../reviewMeta';
 import { finishPending, markClub, writeCoach, type ClubFound } from './claudeSteps';
 import type { CoachWritten } from './coachWriter';
 
@@ -65,6 +65,26 @@ describe('marking the club (spec 8 and "User flow" 2)', () => {
     expect(out).toEqual({ swings, club: { ...PENDING, message: 'Something went wrong: Canvas not available.' }, costCents: 0 });
   });
 
+  it('counts what a failed call cost, so it never looks free', async () => {
+    const locate = async (): Promise<ClubFound> => {
+      throw new ChargedError('The review was cut short. Try again.', { model: 'claude-test', inputTokens: 66000, outputTokens: 32000 });
+    };
+    expect(await markClub({ swings, apiKey: 'test-key', online: true, locate })).toEqual({
+      swings,
+      club: { status: 'pending', model: 'claude-test', inputTokens: 66000, outputTokens: 32000, message: 'The review was cut short. Try again.' },
+      costCents: costCents(66000, 32000),
+    });
+  });
+
+  it('saves only the model and the token counts of a failed call, never the reply', async () => {
+    const reply = { result: { frames: 'nothing usable' }, model: 'claude-test', inputTokens: 66000, outputTokens: 3000 };
+    const locate = async (): Promise<ClubFound> => {
+      throw new ChargedError('The AI coach replied in an unexpected format. Try again.', reply);
+    };
+    const { club } = await markClub({ swings, apiKey: 'test-key', online: true, locate });
+    expect(club).toEqual({ status: 'pending', model: 'claude-test', inputTokens: 66000, outputTokens: 3000, message: 'The AI coach replied in an unexpected format. Try again.' });
+  });
+
   it('stops on Cancel', async () => {
     const locate = async (): Promise<ClubFound> => {
       throw new DOMException('Cancelled', 'AbortError');
@@ -116,6 +136,17 @@ describe('writing the coaching (spec 10 and "User flow" 2)', () => {
     });
   });
 
+  it('counts what a failed call cost', async () => {
+    const write = async (): Promise<CoachWritten> => {
+      throw new ChargedError('The AI coach replied in an unexpected format. Try again.', { model: 'claude-test', inputTokens: 20000, outputTokens: 5000 });
+    };
+    expect(await writeCoach({ swings, apiKey: 'test-key', online: true, write })).toEqual({
+      coaching: null,
+      coach: { status: 'pending', model: 'claude-test', inputTokens: 20000, outputTokens: 5000, message: 'The AI coach replied in an unexpected format. Try again.' },
+      costCents: costCents(20000, 5000),
+    });
+  });
+
   it('keeps the step for later when Claude fails, and stops on Cancel', async () => {
     const busy = async (): Promise<CoachWritten> => {
       throw new ReviewError('Too many requests right now. Wait a minute and try again.');
@@ -155,6 +186,15 @@ describe('Finish when online (spec "User flow" 2: steps 4 and 6 again, without t
     expect(write).toHaveBeenCalledTimes(1);
     expect(out.club).toBe(done.club);
     expect(out.costCents).toBe(Math.round((9.6 + costCents(2000, 800)) * 10) / 10);
+  });
+
+  it('adds a failed try’s cost to what was spent before', async () => {
+    const locate = async (): Promise<ClubFound> => {
+      throw new ChargedError('The review was cut short. Try again.', { model: 'claude-test', inputTokens: 66000, outputTokens: 1000 });
+    };
+    const out = await finishPending({ analysis: { ...analysis, costCents: 12.5 }, apiKey: 'test-key', online: true, locate, write: async () => written });
+    expect(out.club).toMatchObject({ status: 'pending', message: 'The review was cut short. Try again.' });
+    expect(out.costCents).toBe(Math.round((12.5 + costCents(66000, 1000) + costCents(2000, 800)) * 10) / 10);
   });
 
   it('leaves a step that can’t be written alone', async () => {

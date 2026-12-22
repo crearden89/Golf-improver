@@ -9,6 +9,7 @@ import { formatValue, validateCoaching, type CheckResults } from '../../domain/d
 import { BENCHMARKS } from '../../domain/deepBenchmarks';
 import { describeFlight } from '../../domain/handedness';
 import { COACH_SCHEMA, coachSystemPrompt, coachUserPrompt, type CoachInput } from './prompts';
+import { ChargedError, ReviewError, type Spent } from '../reviewMeta';
 import { askClaude, type ClaudeCall, type ClaudeReply } from './claude';
 
 /** spec 10: the nine checks as the table shows them, the timings, and what the golfer noted about the shot. */
@@ -41,14 +42,11 @@ export function coachInput(
   };
 }
 
-export interface CoachWritten {
+export interface CoachWritten extends Spent {
   /** Null when neither try passed the checks: the page then shows the numbers only (spec 10). */
   coaching: DeepCoaching | null;
   /** What was wrong with the last try, empty when it passed. */
   problems: string[];
-  model: string;
-  inputTokens: number;
-  outputTokens: number;
 }
 
 /** spec 10: ask, check the reply against the numbers, and on failure ask once more, then give up. */
@@ -63,20 +61,24 @@ export async function writeCoaching(
     signal: call.signal,
   };
   const text = coachUserPrompt(call.input);
-  let inputTokens = 0;
-  let outputTokens = 0;
+  let spent: Spent = { model: '', inputTokens: 0, outputTokens: 0 };
+  const plus = (s: Spent): Spent => ({ model: s.model, inputTokens: spent.inputTokens + s.inputTokens, outputTokens: spent.outputTokens + s.outputTokens });
   let problems: string[] = [];
-  let model = '';
   for (let attempt = 0; attempt < 2; attempt++) {
     // The second try says what broke, so it isn't the same request again; the given prompts stay as written.
     const retryNote = attempt === 0 ? '' : `\nYour last answer broke these rules: ${problems.join('; ')}. Write it again and keep every rule.`;
-    const reply = await ask({ ...base, text: text + retryNote });
-    inputTokens += reply.inputTokens;
-    outputTokens += reply.outputTokens;
-    model = reply.model;
+    let reply: ClaudeReply;
+    try {
+      reply = await ask({ ...base, text: text + retryNote });
+    } catch (e) {
+      // The first try was paid for, whatever became of the second.
+      if (attempt === 0 || !(e instanceof ReviewError)) throw e;
+      throw new ChargedError(e.message, e instanceof ChargedError ? plus(e.spent) : spent);
+    }
+    spent = plus(reply);
     const checked = validateCoaching(reply.result, call.checks);
-    if (checked.ok) return { coaching: checked.coaching, problems: [], model, inputTokens, outputTokens };
+    if (checked.ok) return { coaching: checked.coaching, problems: [], ...spent };
     problems = checked.problems;
   }
-  return { coaching: null, problems, model, inputTokens, outputTokens };
+  return { coaching: null, problems, ...spent };
 }
