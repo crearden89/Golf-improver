@@ -9,6 +9,7 @@ import {
   coachUserPrompt,
   type CoachInput,
 } from './prompts';
+import { KEY_MOMENTS } from '../../domain/keyMoments';
 
 const cam: CoachInput = {
   handedness: 'left',
@@ -62,6 +63,28 @@ describe('coach writer prompt', () => {
     expect(s).toMatch(/12-year-old/);
     expect(s).toMatch(/exactly one fix/);
     expect(s).toMatch(/Do not give medical advice/);
+  });
+  it('tells Claude which way the golfer faces and what the pictures can’t show', () => {
+    const left = coachSystemPrompt('left', 1, true);
+    expect(left).toContain('faces the left of the picture');
+    expect(coachSystemPrompt('right', 1, true)).toContain('faces the right of the picture');
+    // Only the app measures, the fix still rests on a check, and saying nothing is fine.
+    expect(left).toMatch(/never measure or estimate from the pictures/);
+    expect(left).toMatch(/Main fix: pick the one failed check/);
+    expect(left).toMatch(/ball position/);
+    expect(left).toMatch(/An empty list is a good answer/);
+    expect(left).toMatch(/never about how the golfer looks/);
+  });
+  it('says nothing about pictures when there are none', () => {
+    const s = coachSystemPrompt('left', 1);
+    expect(s).toMatch(/Use only these numbers/);
+    expect(s).toMatch(/You have no pictures, so leave "seen" empty/);
+    expect(s).not.toMatch(/of the picture/);
+  });
+  it('gives what Claude sees a place in its answer, tied to a key moment', () => {
+    expect(COACH_SCHEMA.required).toContain('seen');
+    expect(COACH_SCHEMA.properties.seen.items.properties.moment.enum).toEqual([...KEY_MOMENTS]);
+    expect(COACH_SCHEMA.properties.seen.items.required).toEqual(['moment', 'kind', 'title', 'text']);
   });
   it('marks low-confidence checks in the user prompt', () => {
     const u = coachUserPrompt(cam);

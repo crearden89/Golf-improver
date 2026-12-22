@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHECK_KEYS, COACH_SCHEMA } from '../ai/deepAnalysis/prompts';
 import type { DeepSwing } from './types';
+import { KEY_MOMENTS } from './keyMoments';
 import { COACH_WORD_LIMITS, coachingBlocker, countPassed, formatValue, judgeChecks, rankSwings, roughNotes, ruleText, timingCaption, validateCoaching, whatsDifferent, type CheckValues } from './deepChecks';
 
 /** A swing that passes all nine checks; each test moves one value. */
@@ -213,6 +214,63 @@ describe('checking Claude’s coaching before it is shown (spec 10 and 13.3)', (
     ];
     const spelt = ['zero', 'one', 'two', 'three', 'four', 'five'];
     for (const [description, limit] of stated) expect(description).toMatch(new RegExp(`\\b(${limit}|${spelt[limit] ?? limit}) words`, 'i'));
+  });
+
+  describe('what Claude saw in the pictures (upgrade design)', () => {
+    const note = (over: object = {}) => ({ moment: 'top', kind: 'good', title: 'Flat lead wrist', text: 'Your lead wrist is flat at the top, so the club points where it should.', ...over });
+    const all = [...KEY_MOMENTS];
+    const seen = (notes: unknown, sent = all) => {
+      const v = validateCoaching({ ...good, seen: notes }, checks, sent);
+      return v.ok ? v.coaching.seen : v.problems;
+    };
+
+    it('keeps notes that name a picture Claude was sent, and only the fields the page shows', () => {
+      expect(seen([{ ...note(), extra: 'x' }, note({ moment: 'finish', kind: 'later' })])).toEqual([note(), note({ moment: 'finish', kind: 'later' })]);
+      // Structured outputs may change an enum value's capitals.
+      expect(seen([note({ moment: 'Top', kind: 'GOOD' })])).toEqual([note()]);
+    });
+
+    it('drops a note it can’t stand behind, without sending the coaching back', () => {
+      const bad: [string, object][] = [
+        ['a moment that wasn’t sent', { moment: 'halfwayBack' }],
+        ['no such moment', { moment: 'waggle' }],
+        ['no such kind', { kind: 'urgent' }],
+        ['no title', { title: ' ' }],
+        ['no text', { text: 7 }],
+        ['a number: only the app measures', { text: 'Your lead arm is 20° too low.' }],
+        ['an angle in words', { text: 'Your lead arm is ten degrees too low.' }],
+        ['a distance in words', { text: 'Your head drifts about five centimetres back.' }],
+        ['a share in words', { text: 'About eighty per cent of your weight is forward.' }],
+        ['a side a left-hander could read the wrong way', { text: 'Your left arm is straight.' }],
+        ['a side in the title', { title: 'Right elbow tucked' }],
+        ['far too long', { text: Array.from({ length: 37 }, () => 'swing').join(' ') }],
+        ['a title far too long', { title: 'one more very long title for this' }],
+      ];
+      const sent = all.filter((m) => m !== 'halfwayBack');
+      for (const [why, over] of bad) expect(seen([note(over), note()], sent), why).toEqual([note()]);
+      expect(seen(['not a note', null, note()])).toEqual([note()]);
+    });
+
+    it('keeps three at most, and only one thing for later, so the one fix stays the one fix', () => {
+      const later = (title: string) => note({ kind: 'later', title });
+      expect(seen([later('A'), later('B'), note(), note({ title: 'Still head' }), note({ title: 'Balanced' })])).toEqual([later('A'), note(), note({ title: 'Still head' })]);
+    });
+
+    it('says "looked and had nothing to add" and "had no pictures" differently', () => {
+      expect(seen([])).toEqual([]);
+      expect(seen(undefined)).toEqual([]);
+      // With no pictures sent, whatever Claude says it saw is left out.
+      const v = validateCoaching({ ...good, seen: [note()] }, checks, []);
+      expect(v).toEqual({ ok: true, coaching: good });
+      expect(validateCoaching({ ...good, seen: [note()] }, checks)).toEqual({ ok: true, coaching: good });
+    });
+
+    it('holds the notes to the limits its prompt gives', () => {
+      const p = COACH_SCHEMA.properties.seen.items.properties;
+      expect(p.title.description).toMatch(/\bfive words/i);
+      expect(COACH_WORD_LIMITS.seen.title).toBe(5);
+      expect(p.text.description).toMatch(new RegExp(`\\b${COACH_WORD_LIMITS.seen.text} words`));
+    });
   });
 
   it('says when no coaching can meet the rules, so Claude isn’t asked', () => {

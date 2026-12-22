@@ -107,16 +107,23 @@ export async function finishPending({
   analysis,
   apiKey,
   online,
+  version,
   locate,
   write,
 }: {
   analysis: DeepAnalysis;
   apiKey: string | null;
   online: boolean;
+  /** The pipeline version these steps belong to. */
+  version: number;
   locate(swing: DeepSwing, apiKey: string): Promise<ClubFound>;
   write(swing: DeepSwing, apiKey: string): Promise<CoachWritten>;
 }): Promise<DeepAnalysis> {
   let next = analysis;
+  if (analysis.club.status === 'pending' && analysis.coach.status === 'pending') {
+    // Versions differ only in the Claude steps so far, and neither has run: nothing here is from the older one.
+    next = { ...next, pipelineVersion: version };
+  }
   if (analysis.club.status === 'pending') {
     const m = await markClub({ swings: next.swings, apiKey, online, locate });
     next = { ...next, swings: m.swings, club: m.club, costCents: next.costCents + m.costCents };

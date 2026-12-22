@@ -90,8 +90,8 @@ export function stillLayout(crop: Box, margin: Margin): StillLayout {
 
 let canvas: HTMLCanvasElement | null = null;
 
-/** Draw one video frame's crop, let the step add its captions, and return the JPEG as base64. */
-export function drawStill(source: CanvasImageSource, L: StillLayout, addCaptions: (ctx: CanvasRenderingContext2D) => void): string {
+/** Draw one video frame's crop, let the step add its labels if it has any, and return the JPEG as base64. */
+export function drawStill(source: CanvasImageSource, L: StillLayout, addLabels?: (ctx: CanvasRenderingContext2D) => void): string {
   canvas ??= document.createElement('canvas');
   canvas.width = L.width;
   canvas.height = L.height;
@@ -103,6 +103,6 @@ export function drawStill(source: CanvasImageSource, L: StillLayout, addCaptions
   ctx.imageSmoothingQuality = 'high';
   const { crop, picture } = L;
   ctx.drawImage(source, crop.x0, crop.y0, crop.x1 - crop.x0, crop.y1 - crop.y0, picture.x, picture.y, picture.width, picture.height);
-  addCaptions(ctx);
+  addLabels?.(ctx);
   return canvas.toDataURL('image/jpeg', JPEG_QUALITY).split(',')[1];
 }

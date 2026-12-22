@@ -1,6 +1,7 @@
 import type { HcpFactor } from './handicap';
 import type { CheckKey } from '../ai/deepAnalysis/prompts';
 import type { CheckResults } from './deepChecks';
+import type { MomentKey } from './keyMoments';
 import type { Confidence, ImpactSource, Joint2D, LiveSeries, MeasureValues, Pt, SwingMeasures } from './deepMetrics';
 
 export type Handedness = 'left' | 'right';
@@ -226,6 +227,16 @@ export interface ClubPath {
   segments: { startFrame: number; points: Pt[] }[];
 }
 
+/** Something Claude could see in a still of the swing that the nine checks don't measure (upgrade design): seen, not measured. */
+export interface SeenNote {
+  /** The still it's in. */
+  moment: MomentKey;
+  /** Worth keeping, or something to work on after the one fix. */
+  kind: 'good' | 'later';
+  title: string;
+  text: string;
+}
+
 /** spec 10: Claude's coaching, saved only after it passes the checks in code. */
 export interface DeepCoaching {
   strongPoints: { checkKey: CheckKey; title: string; text: string }[];
@@ -233,6 +244,8 @@ export interface DeepCoaching {
   drills: { name: string; how: string; reps: string; libraryDrillId: string }[];
   howToCheck: string;
   styleMatch: { player: string; why: string };
+  /** Empty when Claude looked at the stills and had nothing to add; missing when it had no stills to look at. */
+  seen?: SeenNote[];
 }
 
 export interface DeepSwing {
@@ -263,7 +276,7 @@ export interface DeepAnalysis {
   id?: number;
   clipId: number;
   createdAt: string;
-  /** Raised whenever the measuring changes, so older results can be told apart. */
+  /** Raised whenever a step changes what it finds or writes, so older results can be told apart. */
   pipelineVersion: number;
   inputs: { heightCm: number; handedness: Handedness; fps: number; frameSize: { width: number; height: number } };
   swings: DeepSwing[];

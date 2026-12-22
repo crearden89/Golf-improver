@@ -2,7 +2,8 @@
  * Deep analysis: the two Claude calls. Everything else in the pipeline runs on the phone.
  *
  *  1. Club locator  – finds the clubhead on up to 48 gridded frames (spec section 8).
- *  2. Coach writer  – turns the measured numbers into plain-words coaching (spec section 10).
+ *  2. Coach writer  – turns the measured numbers, and a few stills of the key moments, into plain-words
+ *     coaching (spec section 10, upgrade design of 22 Dec 2026).
  *
  * Both use structured output (json_schema), like src/ai/swingReview.ts.
  * Source: the prompt series in docs/deep-analysis/session-prompts.md (13 Dec 2026).
@@ -10,6 +11,7 @@
 import type { Handedness, StageId } from '../../domain/types';
 import { sides } from '../../domain/handedness';
 import { getStage } from '../../domain/stages';
+import { KEY_MOMENTS } from '../../domain/keyMoments';
 import { DRILLS } from '../../domain/drills';
 
 // ---------------------------------------------------------------------------------------------
@@ -115,7 +117,7 @@ export type CheckKey = (typeof CHECK_KEYS)[number];
 export const COACH_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['strongPoints', 'mainFix', 'drills', 'howToCheck', 'styleMatch'],
+  required: ['strongPoints', 'mainFix', 'drills', 'howToCheck', 'seen', 'styleMatch'],
   properties: {
     strongPoints: {
       type: 'array',
@@ -161,6 +163,22 @@ export const COACH_SCHEMA = {
       },
     },
     howToCheck: { type: 'string', description: 'How to tell it is working when they film again, with a number to beat. 30 words at most.' },
+    seen: {
+      type: 'array',
+      maxItems: 3,
+      description: 'Up to three things plain to see in the pictures that the checks do not measure, at most one of them "later". An empty list is a good answer.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['moment', 'kind', 'title', 'text'],
+        properties: {
+          moment: { type: 'string', enum: [...KEY_MOMENTS], description: 'The picture it is in, by the name in quotes in front of it.' },
+          kind: { type: 'string', enum: ['good', 'later'], description: 'good: worth keeping. later: something to work on after the main fix.' },
+          title: { type: 'string', description: 'Five words at most, e.g. "Balanced finish".' },
+          text: { type: 'string', description: 'What you see and why it matters, 30 words at most. No numbers, and lead or trail instead of left or right.' },
+        },
+      },
+    },
     styleMatch: {
       type: 'object',
       additionalProperties: false,
@@ -173,21 +191,32 @@ export const COACH_SCHEMA = {
   },
 } as const;
 
-export function coachSystemPrompt(h: Handedness, stage: StageId): string {
+export function coachSystemPrompt(h: Handedness, stage: StageId, hasPictures = false): string {
   const s = sides(h);
   const st = getStage(stage);
   return [
     'You are a patient golf coach writing a short report for a beginner. Write so a 12-year-old can follow every word: short sentences, everyday words, no jargon. If you must use a golf word, explain it in a few words.',
     `The golfer is ${h}-handed. Their lead side is the ${s.leadSide} side and their trail side is the ${s.trailSide}. Mirror any right-handed instruction, and prefer “lead” and “trail”, or plain words like “back knee” and “front foot”, over left and right.`,
     `They are working on stage "${st.name}" (target: score under ${st.target}).`,
-    'You are given nine measured checks from one swing video. Each has the golfer’s number, an average player, a pro, and whether it passed. Use only these numbers. Do not invent measurements or describe things you were not given.',
+    `You are given nine measured checks from one swing video${hasPictures ? ', and still pictures of the same swing at its key moments' : ''}. Each check has the golfer’s number, an average player, a pro, and whether it passed. Use only these numbers${hasPictures ? ': never measure or estimate from the pictures' : ''}. Do not invent measurements or describe things you were not given.`,
     'Checks marked low confidence (the hip checks) come from a phone video and are rough. Never build the main fix on a low-confidence check alone.',
     'Strong points: pick the two passed checks that matter most for this golfer. Main fix: pick the one failed check that will help the most, preferring the one that also improves other failed checks. For example a slow downswing and a weak tempo usually come from the same habit. Give exactly one fix.',
+    ...(hasPictures ? picturesPrompt(h) : ['You have no pictures, so leave "seen" empty.']),
     `Drills: three drills for next week that all work on that one fix, each with exact reps. Prefer drills from the app library when one fits (id: name, focus): ${DRILLS.map((d) => `${d.id}: ${d.name} (${d.focus})`).join('; ')}. Otherwise use "none" and describe a simple drill that needs at most a club, balls, a towel or an alignment stick.`,
     'Style match: name the well-known tour player whose swing timing and shape are closest by these numbers (for example a slow, smooth backswing with a pause at the top), and say why in two short lines. If nothing fits clearly, use "none".',
     'Use metric units and Australian English. Be encouraging and honest; do not praise a check that failed.',
     'Do not give medical advice. If the golfer’s note mentions pain or injury, say in howToCheck that they should see a physio or a PGA professional before practising.',
   ].join('\n');
+}
+
+/** How to use the stills (upgrade design, "What the coach sees"). From behind, a golfer faces the side of the picture they're named for. */
+function picturesPrompt(h: Handedness): string[] {
+  return [
+    `The pictures are taken from behind the golfer, looking towards the target, so a ${h}-handed golfer faces the ${h} of the picture. Look at them before you write. They can help you explain the main fix, but the fix itself must rest on a failed check.`,
+    '“seen” is for up to three things that are plain to see in a picture and that the nine checks do not measure, such as the grip, how the arms hang at set-up, where the club points at the top, or the balance at the finish. Use “good” for something worth keeping and “later” for something to work on after the main fix, with at most one “later”. Write no numbers or measurements there, and say lead and trail: never use the words left or right.',
+    'Leave out anything you are not sure of, anything a blurred club hides, and anything a camera behind the golfer cannot show: ball position between the feet, how wide the stance is, and weight moving towards the target. An empty list is a good answer.',
+    'Talk only about the swing: never about how the golfer looks (their build, clothes or face) or about anyone else in the pictures.',
+  ];
 }
 
 export function coachUserPrompt(input: CoachInput): string {

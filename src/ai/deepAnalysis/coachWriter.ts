@@ -1,16 +1,20 @@
 /**
- * Step 6, writing the coaching (spec 10): one Claude call with the best swing's numbers in words,
- * never a picture or the video. The reply is checked against the numbers before it can be shown,
- * with one more try that says what was wrong. Loaded only when the step runs, like the club step.
+ * Step 6, writing the coaching (spec 10 and the upgrade design of 22/12/2026): one Claude call with
+ * the best swing's numbers in words and clean stills of its key moments, never the video. The reply is
+ * checked against the numbers before it can be shown, with one more try that says what was wrong.
+ * Loaded only when the step runs, like the club step.
  */
 import type { DeepCoaching, DeepSwing, Handedness, StageId, SwingClip } from '../../domain/types';
 import { checkValues } from '../../domain/deepMetrics';
 import { formatValue, validateCoaching, type CheckResults } from '../../domain/deepChecks';
 import { BENCHMARKS } from '../../domain/deepBenchmarks';
 import { describeFlight } from '../../domain/handedness';
+import { MOMENT_NAMES, keyMoments, type MomentKey } from '../../domain/keyMoments';
 import { COACH_SCHEMA, coachSystemPrompt, coachUserPrompt, type CoachInput } from './prompts';
 import { ChargedError, ReviewError, type Spent } from '../reviewMeta';
-import { askClaude, type ClaudeCall, type ClaudeReply } from './claude';
+import { askClaude, type ClaudeCall, type ClaudeReply, type Picture } from './claude';
+import { drawStill, stillLayout, swingCrop, type StillLayout } from './stills';
+import type { VideoFrames } from './video';
 
 /** spec 10: the nine checks as the table shows them, the timings, and what the golfer noted about the shot. */
 export function coachInput(
@@ -42,6 +46,39 @@ export function coachInput(
   };
 }
 
+/** A still of one key moment, for Claude to look at. */
+export interface KeyStill extends Picture {
+  moment: MomentKey;
+}
+
+/**
+ * The key moments as clean stills, all with the same crop. If the video or a picture can't be read,
+ * there are none: the numbers alone still make good coaching, and Claude then says nothing it "saw".
+ */
+export async function drawKeyStills(
+  open: () => Promise<VideoFrames>,
+  swing: DeepSwing,
+  signal: AbortSignal,
+  draw: (source: CanvasImageSource, L: StillLayout) => string = drawStill,
+): Promise<KeyStill[]> {
+  try {
+    const video = await open();
+    const L = stillLayout(swingCrop(swing, video.width, video.height), { left: 0, top: 0, bottom: 0 });
+    const moments = keyMoments(swing);
+    const stills: KeyStill[] = [];
+    for (const [i, { key, frame }] of moments.entries()) {
+      const picture = await video.frame(frame);
+      signal.throwIfAborted();
+      const label = `Picture ${i + 1} of ${moments.length}, “${key}” (${MOMENT_NAMES[key]}, ${(frame / video.fps).toFixed(2)} s):`;
+      stills.push({ moment: key, label, base64: draw(picture, L) });
+    }
+    return stills;
+  } catch {
+    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+    return [];
+  }
+}
+
 export interface CoachWritten extends Spent {
   /** Null when neither try passed the checks: the page then shows the numbers only (spec 10). */
   coaching: DeepCoaching | null;
@@ -51,16 +88,18 @@ export interface CoachWritten extends Spent {
 
 /** spec 10: ask, check the reply against the numbers, and on failure ask once more, then give up. */
 export async function writeCoaching(
-  call: { apiKey: string; input: CoachInput; checks: CheckResults; signal: AbortSignal },
+  call: { apiKey: string; input: CoachInput; checks: CheckResults; stills: KeyStill[]; signal: AbortSignal },
   ask: (call: ClaudeCall) => Promise<ClaudeReply> = askClaude,
 ): Promise<CoachWritten> {
   const base = {
     apiKey: call.apiKey,
-    system: coachSystemPrompt(call.input.handedness, call.input.stage),
+    system: coachSystemPrompt(call.input.handedness, call.input.stage, call.stills.length > 0),
+    pictures: call.stills,
     schema: COACH_SCHEMA as unknown as Record<string, unknown>,
     signal: call.signal,
   };
   const text = coachUserPrompt(call.input);
+  const sent = call.stills.map((s) => s.moment);
   let spent: Spent = { model: '', inputTokens: 0, outputTokens: 0 };
   const plus = (s: Spent): Spent => ({ model: s.model, inputTokens: spent.inputTokens + s.inputTokens, outputTokens: spent.outputTokens + s.outputTokens });
   let problems: string[] = [];
@@ -76,7 +115,7 @@ export async function writeCoaching(
       throw new ChargedError(e.message, e instanceof ChargedError ? plus(e.spent) : spent);
     }
     spent = plus(reply);
-    const checked = validateCoaching(reply.result, call.checks);
+    const checked = validateCoaching(reply.result, call.checks, sent);
     if (checked.ok) return { coaching: checked.coaching, problems: [], ...spent };
     problems = checked.problems;
   }

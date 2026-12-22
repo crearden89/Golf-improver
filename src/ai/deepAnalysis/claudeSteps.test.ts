@@ -169,7 +169,7 @@ describe('Finish when online (spec "User flow" 2: steps 4 and 6 again, without t
   it('runs both pending steps and adds up the cost', async () => {
     const locate = vi.fn(async () => found);
     const write = vi.fn(async () => written);
-    const out = await finishPending({ analysis, apiKey: 'test-key', online: true, locate, write });
+    const out = await finishPending({ analysis, apiKey: 'test-key', online: true, version: 2, locate, write });
     expect(locate).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledWith(out.swings[1], 'test-key');
     expect(out.swings[1].clubPath).toEqual(path);
@@ -181,18 +181,27 @@ describe('Finish when online (spec "User flow" 2: steps 4 and 6 again, without t
     const done = { ...analysis, club: { status: 'done', model: 'claude-test', inputTokens: 9000, outputTokens: 3000 }, costCents: 9.6 } as DeepAnalysis;
     const locate = vi.fn(async () => found);
     const write = vi.fn(async () => written);
-    const out = await finishPending({ analysis: done, apiKey: 'test-key', online: true, locate, write });
+    const out = await finishPending({ analysis: done, apiKey: 'test-key', online: true, version: 2, locate, write });
     expect(locate).not.toHaveBeenCalled();
     expect(write).toHaveBeenCalledTimes(1);
     expect(out.club).toBe(done.club);
     expect(out.costCents).toBe(Math.round((9.6 + costCents(2000, 800)) * 10) / 10);
   });
 
+  it('counts as this version only when neither Claude step had run in an older one', async () => {
+    const older = { ...analysis, pipelineVersion: 1 };
+    const steps = { apiKey: 'test-key', online: true, version: 2, locate: async () => found, write: async () => written };
+    expect((await finishPending({ analysis: older, ...steps })).pipelineVersion).toBe(2);
+    // The club line here was drawn by the older version, so the page should still offer to run again.
+    const half = { ...older, club: { status: 'done', model: 'claude-test', inputTokens: 9000, outputTokens: 3000 } } as DeepAnalysis;
+    expect((await finishPending({ analysis: half, ...steps })).pipelineVersion).toBe(1);
+  });
+
   it('adds a failed try’s cost to what was spent before', async () => {
     const locate = async (): Promise<ClubFound> => {
       throw new ChargedError('The review was cut short. Try again.', { model: 'claude-test', inputTokens: 66000, outputTokens: 1000 });
     };
-    const out = await finishPending({ analysis: { ...analysis, costCents: 12.5 }, apiKey: 'test-key', online: true, locate, write: async () => written });
+    const out = await finishPending({ analysis: { ...analysis, costCents: 12.5 }, apiKey: 'test-key', online: true, version: 2, locate, write: async () => written });
     expect(out.club).toMatchObject({ status: 'pending', message: 'The review was cut short. Try again.' });
     expect(out.costCents).toBe(Math.round((12.5 + costCents(66000, 1000) + costCents(2000, 800)) * 10) / 10);
   });
@@ -200,7 +209,7 @@ describe('Finish when online (spec "User flow" 2: steps 4 and 6 again, without t
   it('leaves a step that can’t be written alone', async () => {
     const failed = { ...analysis, club: { status: 'done', model: 'm', inputTokens: 1, outputTokens: 1 }, coach: { ...PENDING, status: 'failed', message: 'x' } } as DeepAnalysis;
     const write = vi.fn(async () => written);
-    expect(await finishPending({ analysis: failed, apiKey: 'test-key', online: true, locate: async () => found, write })).toEqual(failed);
+    expect(await finishPending({ analysis: failed, apiKey: 'test-key', online: true, version: 2, locate: async () => found, write })).toEqual(failed);
     expect(write).not.toHaveBeenCalled();
   });
 });

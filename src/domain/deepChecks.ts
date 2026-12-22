@@ -1,7 +1,8 @@
 import { CHECK_KEYS, type CheckKey } from '../ai/deepAnalysis/prompts';
 import { benchmarkFor, type Benchmark } from './deepBenchmarks';
 import { DRILLS } from './drills';
-import type { DeepCoaching, DeepSwing } from './types';
+import type { MomentKey } from './keyMoments';
+import type { DeepCoaching, DeepSwing, SeenNote } from './types';
 
 /** The golfer's number for each check, in the check's unit. */
 export type CheckValues = Record<CheckKey, number>;
@@ -148,13 +149,6 @@ const filled = (v: unknown): v is string => typeof v === 'string' && v.trim() !=
 const fields = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
 /**
- * spec 10: Claude's coaching is shown only when it holds together with the numbers: exactly 2
- * strong points on two different checks that passed; one main fix on a check that failed and isn't
- * low confidence (the hip checks, spec 6); exactly 3 drills, each from the library or "none"; and no
- * missing text. The problems are written for Claude, for the one retry. A passing reply comes back
- * as a clean copy holding only the fields the page shows.
- */
-/**
  * The word limits the coach prompt gives Claude (COACH_SCHEMA in prompts.ts). The prompt gives no number
  * for drill names and reps, so those two are ours. spec 12: the report is one A4 page, and the coaching
  * only fits if it keeps near these.
@@ -164,6 +158,7 @@ export const COACH_WORD_LIMITS = {
   mainFix: { title: 5, text: 50 },
   drill: { name: 5, how: 25, reps: 8 },
   howToCheck: 30,
+  seen: { title: 5, text: 30 },
 } as const;
 
 /**
@@ -174,7 +169,46 @@ const allowedWords = (limitWords: number): number => limitWords + Math.ceil(limi
 
 const wordCount = (s: string): number => s.trim().split(/\s+/).length;
 
-export function validateCoaching(result: unknown, checks: CheckResults): { ok: true; coaching: DeepCoaching } | { ok: false; problems: string[] } {
+/** The app works on one fix at a time, so of the few notes kept, only one may be something to work on. */
+const MAX_SEEN = 3;
+const MAX_LATER = 1;
+/** A measurement would look like the app's own, and only the app measures. Left and right are easily swapped for a left-hander, so notes say lead and trail. */
+const NOT_IN_A_NOTE = /\d|°|%|\b(?:degrees?|(?:centi|milli)?met(?:re|er)s?|inch(?:es)?|per ?cent|left|right)\b/i;
+
+/**
+ * What Claude saw in the stills (upgrade design). The code can't check a note against a measurement, so
+ * it keeps only the ones that name a still Claude was sent and stay inside the rules above, and drops the
+ * rest. A note is an extra: a bad one never costs a second paid call.
+ */
+function seenNotes(raw: unknown, sent: readonly MomentKey[]): SeenNote[] {
+  const kept: SeenNote[] = [];
+  for (const item of Array.isArray(raw) ? raw : []) {
+    if (kept.length === MAX_SEEN) break;
+    const { moment: m, kind: k, title, text } = fields(item);
+    const moment = matchOf(sent, m);
+    const kind = matchOf(['good', 'later'] as const, k);
+    if (!moment || !kind || !filled(title) || !filled(text)) continue;
+    if (wordCount(title) > allowedWords(COACH_WORD_LIMITS.seen.title) || wordCount(text) > allowedWords(COACH_WORD_LIMITS.seen.text)) continue;
+    if (NOT_IN_A_NOTE.test(title) || NOT_IN_A_NOTE.test(text)) continue;
+    if (kind === 'later' && kept.filter((n) => n.kind === 'later').length === MAX_LATER) continue;
+    kept.push({ moment, kind, title, text });
+  }
+  return kept;
+}
+
+/**
+ * spec 10: Claude's coaching is shown only when it holds together with the numbers: exactly 2
+ * strong points on two different checks that passed; one main fix on a check that failed and isn't
+ * low confidence (the hip checks, spec 6); exactly 3 drills, each from the library or "none"; and no
+ * missing text. The problems are written for Claude, for the one retry. A passing reply comes back
+ * as a clean copy holding only the fields the page shows.
+ * `sent` is the key moments Claude was shown stills of; with none, nothing it says it saw is kept.
+ */
+export function validateCoaching(
+  result: unknown,
+  checks: CheckResults,
+  sent: readonly MomentKey[] = [],
+): { ok: true; coaching: DeepCoaching } | { ok: false; problems: string[] } {
   if (!result || typeof result !== 'object') return { ok: false, problems: ['the reply is not an object'] };
   const r = result as Record<string, unknown>;
   const problems: string[] = [];
@@ -241,7 +275,8 @@ export function validateCoaching(result: unknown, checks: CheckResults): { ok: t
   else why = s.why;
 
   if (problems.length > 0) return { ok: false, problems };
-  return { ok: true, coaching: { strongPoints: strong, mainFix, drills, howToCheck, styleMatch: { player, why } } };
+  const coaching: DeepCoaching = { strongPoints: strong, mainFix, drills, howToCheck, styleMatch: { player, why } };
+  return { ok: true, coaching: sent.length > 0 ? { ...coaching, seen: seenNotes(r.seen, sent) } : coaching };
 }
 
 /**

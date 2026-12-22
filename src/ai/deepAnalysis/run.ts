@@ -18,8 +18,12 @@ import { fallbackMatBox, golferBox, keepMeasured, measureWindow, tapFrame, type 
 import { finishPending, markClub, writeCoach, type ClubFound } from './claudeSteps';
 import type { CoachWritten } from './coachWriter';
 
-/** Raised whenever the measuring changes, so older results can be told apart. */
-export const PIPELINE_VERSION = 1;
+/**
+ * Raised whenever a step changes what it finds or writes, so older results can be told apart.
+ * 2 (22/12/2026): the club line comes from more and sharper stills, and Claude sees the key moments
+ * when it writes the coaching. The measuring didn't change.
+ */
+export const PIPELINE_VERSION = 2;
 
 /** spec "User flow" 2: the steps, with the plain names the golfer sees. */
 export const STEPS = [
@@ -94,7 +98,7 @@ export interface FinishInput {
 
 export async function finishDeepAnalysis(input: FinishInput): Promise<DeepAnalysis> {
   const awake = await keepAwake();
-  // Opened only if the club still needs marking. The saved frame rate keeps the frame numbers the same as the first run's.
+  // Opened when a step first needs a still. The saved frame rate keeps the frame numbers the same as the first run's.
   const opened: { video: VideoFrames | null } = { video: null };
   try {
     const work = claudeWork({
@@ -114,7 +118,7 @@ export async function finishDeepAnalysis(input: FinishInput): Promise<DeepAnalys
         return opened.video;
       },
     });
-    return await finishPending({ analysis: input.analysis, apiKey: input.apiKey, online: navigator.onLine, ...work });
+    return await finishPending({ analysis: input.analysis, apiKey: input.apiKey, online: navigator.onLine, version: PIPELINE_VERSION, ...work });
   } finally {
     opened.video?.close();
     void awake?.release().catch(() => {});
@@ -123,8 +127,8 @@ export async function finishDeepAnalysis(input: FinishInput): Promise<DeepAnalys
 
 /**
  * The two Claude steps' work (spec 8 and 10), shared by the first run and Finish when online. The
- * Claude code loads only when a step runs, like the AI coach review. Claude gets gridded stills of
- * the best swing and its numbers in words, never the video.
+ * Claude code loads only when a step runs, like the AI coach review. Claude gets stills of the best
+ * swing and its numbers in words, never the video.
  */
 function claudeWork(o: {
   clip: SwingClip;
@@ -151,8 +155,9 @@ function claudeWork(o: {
     },
     write: async (swing, apiKey) => {
       o.onProgress({ step: 'write' });
-      const { coachInput, writeCoaching } = await import('./coachWriter');
-      return writeCoaching({ apiKey, input: coachInput(swing, o.clip, { handedness: o.handedness, stage: o.stage }), checks: swing.checks, signal: o.signal });
+      const { coachInput, drawKeyStills, writeCoaching } = await import('./coachWriter');
+      const stills = await drawKeyStills(() => o.video(), swing, o.signal);
+      return writeCoaching({ apiKey, input: coachInput(swing, o.clip, { handedness: o.handedness, stage: o.stage }), checks: swing.checks, stills, signal: o.signal });
     },
   };
 }

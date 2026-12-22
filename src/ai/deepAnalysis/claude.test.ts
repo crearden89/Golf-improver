@@ -105,7 +105,7 @@ describe('askClaude (spec 8.3 and 10)', () => {
     expect(sent.properties.strongPoints.description).toContain('minItems: 2');
     expect(sent.properties.drills.description).toContain('minItems: 3');
     expect(sent.properties.mainFix.properties.checkKey.enum).toEqual([...CHECK_KEYS]);
-    expect(sent.required).toEqual(['strongPoints', 'mainFix', 'drills', 'howToCheck', 'styleMatch']);
+    expect(sent.required).toEqual(['strongPoints', 'mainFix', 'drills', 'howToCheck', 'seen', 'styleMatch']);
   });
 
   it('reads the answer from the last block of text, after a hand-over to another model part-way', async () => {
