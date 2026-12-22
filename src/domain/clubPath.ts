@@ -5,8 +5,12 @@
 import type { Pt } from './deepMetrics';
 import type { ClubMark, ClubPath } from './types';
 
-/** spec 8.1: at most this many frames go to Claude, in one request. */
-export const MAX_LOCATOR_FRAMES = 34;
+/**
+ * spec 8.1: at most this many frames go to Claude, in one request. The spec said 34; the upgrade
+ * design of 22/12/2026 raised it, because a slow swing cut to 26 frames drew a line that was 14 px
+ * out even when every mark on it was perfect.
+ */
+export const MAX_LOCATOR_FRAMES = 48;
 /** spec 8.4: never draw a curve across a longer stretch with no mark; start a new segment instead. */
 export const MAX_GAP_S = 0.35;
 /** spec 8.4: the slack on a mark's jump, in pixels for a 1920 px frame. */
@@ -72,7 +76,7 @@ export function pickLocatorFrames(times: KeyTimes, fps: number, window: { startF
     const frames = pick(last.slowS, last.midS, every);
     if (frames.length <= MAX_LOCATOR_FRAMES) return frames;
   }
-  // A swing too long for 34 frames even at the thinnest pace: spread 34 evenly, first and last kept.
+  // A swing too long for the limit even at the thinnest pace: spread them evenly, first and last kept.
   const all = pick(last.slowS, last.midS, thinnest);
   return Array.from({ length: MAX_LOCATOR_FRAMES }, (_, k) => all[Math.round((k * (all.length - 1)) / (MAX_LOCATOR_FRAMES - 1))]);
 }

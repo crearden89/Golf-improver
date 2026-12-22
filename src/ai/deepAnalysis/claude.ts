@@ -7,12 +7,19 @@ import Anthropic from '@anthropic-ai/sdk';
 import { transformJSONSchema } from '@anthropic-ai/sdk/lib/transform-json-schema';
 import { ChargedError, DEEP_MODEL, ReviewError, type Spent } from '../reviewMeta';
 
+/** A JPEG to send, with the short name that goes in front of it so Claude can't mix several up (the API's vision guide). */
+export interface Picture {
+  label: string;
+  /** Without the data: prefix. */
+  base64: string;
+}
+
 export interface ClaudeCall {
   apiKey: string;
   system: string;
   text: string;
-  /** JPEG images, base64 without the data: prefix, sent before the words. */
-  imagesBase64?: string[];
+  /** Sent before the words, in this order. */
+  pictures?: Picture[];
   /** spec 8.3 and 10: the answer must fit this JSON schema (structured output). */
   schema: Record<string, unknown>;
   /** spec "Cost and time": Cancel stops the request too. */
@@ -70,10 +77,10 @@ export async function askClaude(call: ClaudeCall): Promise<ClaudeReply> {
 async function send(call: ClaudeCall) {
   if (call.signal?.aborted) throw cancelled();
   const client = new Anthropic({ apiKey: call.apiKey, dangerouslyAllowBrowser: true });
-  const images = (call.imagesBase64 ?? []).map((data) => ({
-    type: 'image' as const,
-    source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data },
-  }));
+  const pictures = (call.pictures ?? []).flatMap((p) => [
+    { type: 'text' as const, text: p.label },
+    { type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: p.base64 } },
+  ]);
   try {
     // Streamed so the connection never looks dead while Claude studies the pictures.
     return await client.beta.messages
@@ -88,7 +95,7 @@ async function send(call: ClaudeCall) {
           // transform moves them into the field's description; the code checks them (spec 10).
           output_config: { effort: 'medium', format: { type: 'json_schema', schema: transformJSONSchema(call.schema) } },
           system: call.system,
-          messages: [{ role: 'user', content: [...images, { type: 'text', text: call.text }] }],
+          messages: [{ role: 'user', content: [...pictures, { type: 'text', text: call.text }] }],
         },
         { signal: call.signal },
       )

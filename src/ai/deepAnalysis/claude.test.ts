@@ -4,7 +4,7 @@ import { ChargedError, DEEP_MODEL, ReviewError } from '../reviewMeta';
 import { CHECK_KEYS, COACH_SCHEMA } from './prompts';
 
 const schema = { type: 'object', additionalProperties: false, required: ['ok'], properties: { ok: { type: 'boolean' } } };
-const call = { apiKey: 'sk-ant-test', system: 'You find the clubhead.', text: 'Find it.', imagesBase64: ['AAAA', 'BBBB'], schema };
+const call = { apiKey: 'sk-ant-test', system: 'You find the clubhead.', text: 'Find it.', pictures: [{ label: 'Frame 1:', base64: 'AAAA' }, { label: 'Frame 2:', base64: 'BBBB' }], schema };
 
 interface Block {
   type: string;
@@ -73,9 +73,14 @@ describe('askClaude (spec 8.3 and 10)', () => {
     expect(body.output_config).toEqual({ effort: 'medium', format: { type: 'json_schema', schema } });
     expect(body.system).toBe('You find the clubhead.');
     const content = body.messages[0].content;
-    expect(content.map((c: { type: string }) => c.type)).toEqual(['image', 'image', 'text']);
-    expect(content[1].source).toEqual({ type: 'base64', media_type: 'image/jpeg', data: 'BBBB' });
-    expect(content[2].text).toBe('Find it.');
+    // Each picture has its name in front of it, so Claude can't mix them up; the question comes last.
+    expect(content).toEqual([
+      { type: 'text', text: 'Frame 1:' },
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } },
+      { type: 'text', text: 'Frame 2:' },
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'BBBB' } },
+      { type: 'text', text: 'Find it.' },
+    ]);
     const headers = new Headers(init.headers);
     expect(headers.get('anthropic-beta')).toContain('server-side-fallback-2026-07-01');
     expect(headers.get('anthropic-dangerous-direct-browser-access')).toBe('true');

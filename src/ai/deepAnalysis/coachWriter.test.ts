@@ -71,7 +71,7 @@ describe('writing the coaching (spec 10)', () => {
     const call = ask.mock.calls[0][0];
     expect(call).toMatchObject({ apiKey: 'test-key', system: coachSystemPrompt('right', 2), text: coachUserPrompt(input), signal });
     expect(call.schema).toBe(COACH_SCHEMA);
-    expect(call.imagesBase64 ?? []).toEqual([]);
+    expect(call.pictures ?? []).toEqual([]);
     expect(out).toEqual({ coaching: good, problems: [], model: 'claude-test', inputTokens: 2000, outputTokens: 800 });
   });
 

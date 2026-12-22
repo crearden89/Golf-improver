@@ -1,7 +1,7 @@
 /**
  * Deep analysis: the two Claude calls. Everything else in the pipeline runs on the phone.
  *
- *  1. Club locator  – finds the clubhead on ~30 gridded frames (spec section 8).
+ *  1. Club locator  – finds the clubhead on up to 48 gridded frames (spec section 8).
  *  2. Coach writer  – turns the measured numbers into plain-words coaching (spec section 10).
  *
  * Both use structured output (json_schema), like src/ai/swingReview.ts.
@@ -16,7 +16,7 @@ import { DRILLS } from '../../domain/drills';
 // 1. Club locator
 // ---------------------------------------------------------------------------------------------
 
-/** One frame as sent to the locator. The image has a coordinate grid drawn on it (see spec 8.2). */
+/** One frame as sent to the locator. The image has a grid of its own pixels drawn on it (spec 8.2, upgrade design). */
 export interface LocatorFrame {
   index: number; // position in the request, 1-based, printed on the image
   time: number; // seconds into the clip
@@ -41,8 +41,8 @@ export const CLUB_LOCATOR_SCHEMA = {
             description:
               'visible: you can see the clubhead. blurred: a motion-blurred streak; give its centre. hidden: behind the golfer. offFrame: outside the picture.',
           },
-          x: { type: 'number', description: 'Clubhead centre, read from the grid labels (original-frame pixels). -1 if hidden or offFrame.' },
-          y: { type: 'number', description: 'Clubhead centre, read from the grid labels (original-frame pixels). -1 if hidden or offFrame.' },
+          x: { type: 'number', description: 'Clubhead centre in the image’s own pixels, from its left edge. -1 if hidden or offFrame.' },
+          y: { type: 'number', description: 'Clubhead centre in the image’s own pixels, from its top edge. -1 if hidden or offFrame.' },
           confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
         },
       },
@@ -53,19 +53,20 @@ export const CLUB_LOCATOR_SCHEMA = {
 export function clubLocatorSystemPrompt(): string {
   return [
     'You find the clubhead in still frames from one golf swing, filmed on a phone from behind the golfer.',
-    'Each image is one frame. A yellow grid is drawn on it every 100 pixels, with the pixel coordinates of the original video frame written in red along the top (x) and left edge (y). Images may be cropped, so always read positions from the grid labels, not from the image edges.',
+    'Each image is one frame. A thin yellow grid is drawn on it every 100 pixels of the image itself, counted from its top left corner, with those pixel numbers written in red along the top (x) and left edge (y). Give every position in the pixels of the image itself, and check it against the grid labels.',
     'The frame number and time are printed at the bottom of each image. Frames are in time order.',
     'The clubhead is the metal head at the far end of the shaft from the hands. It is not the grip, the hands or the shadow on the ground.',
-    'For each frame give the centre of the clubhead as x and y in original-frame pixels, read off the grid as precisely as you can (to about 10 pixels).',
+    'For each frame give the centre of the clubhead as x and y, as precisely as you can (to about 5 pixels).',
     'If the head is motion-blurred, use status "blurred" and give the centre of the blurred head. If it is behind the golfer’s body or head, use "hidden". If it has left the picture, use "offFrame". For hidden and offFrame give x and y as -1.',
     'The clubhead moves along a smooth path, so neighbouring frames can help you decide between two candidates. But only report a position you can see in that frame; never fill a hidden frame by guessing.',
     'Return one entry for every frame you were sent, in the required JSON format.',
   ].join('\n');
 }
 
-export function clubLocatorUserPrompt(frames: LocatorFrame[], handedness: Handedness, angle: 'downTheLine' | 'faceOn'): string {
+export function clubLocatorUserPrompt(frames: LocatorFrame[], handedness: Handedness, angle: 'downTheLine' | 'faceOn', image: { width: number; height: number }): string {
   return [
     `These are ${frames.length} frames from one swing (frame: time in seconds): ${frames.map((f) => `${f.index}: ${f.time.toFixed(3)}`).join(', ')}.`,
+    `Every image is ${image.width} pixels wide and ${image.height} pixels tall.`,
     `The golfer is ${handedness}-handed. Camera: ${angle === 'downTheLine' ? 'behind the golfer, roughly down the target line' : 'facing the golfer’s chest'}.`,
     'At address the clubhead rests on the ground just behind the ball. It then swings up and away, comes back down to the ball, and finishes high over the golfer’s lead shoulder.',
     'Find the clubhead in every frame and reply in the required JSON format.',

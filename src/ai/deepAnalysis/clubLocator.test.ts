@@ -1,30 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { locatorCrop, locatorLayout, readLocatorReply } from './clubLocator';
-import { ReviewError } from '../reviewMeta';
+import { gridLines, layoutForLocator, readLocatorReply } from './clubLocator';
+import { ChargedError } from '../reviewMeta';
 
-describe('the picture Claude is shown (spec 8.2)', () => {
-  it('crops to the golfer at address and at the top, plus 35% on every side, inside the frame', () => {
-    const address = { x0: 400, y0: 500, x1: 700, y1: 1600 };
-    const top = { x0: 350, y0: 300, x1: 800, y1: 1600 };
-    // Together 450 × 1300 px: 157.5 px more each side, 455 px more above and below.
-    expect(locatorCrop([address, top], 1080, 1920)).toEqual({ x0: 192, y0: 0, x1: 958, y1: 1920 });
+/** A crop of 1000 × 1800 video pixels, drawn at 0.68: the picture is 680 × 1224 at (52, 26) on a 732 × 1280 still. */
+const L = layoutForLocator({ x0: 100, y0: 200, x1: 1100, y1: 2000 });
+
+describe('the picture Claude is shown (spec 8.2, upgrade design)', () => {
+  it('has a grid line every 100 of its own pixels, so what Claude measures and what the labels say agree', () => {
+    expect([L.width, L.height]).toEqual([732, 1280]);
+    expect(gridLines(L)).toEqual({ xs: [100, 200, 300, 400, 500, 600, 700], ys: [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200] });
   });
 
-  it('uses the whole frame when the golfer wasn’t found', () => {
-    expect(locatorCrop([null, null], 1080, 1920)).toEqual({ x0: 0, y0: 0, x1: 1080, y1: 1920 });
-  });
-
-  it('makes the long side 768 px, with grid lines every 100 frame pixels labelled in frame pixels', () => {
-    const L = locatorLayout({ x0: 192, y0: 0, x1: 958, y1: 1920 });
-    expect(Math.max(L.width, L.height)).toBe(768);
-    expect(L.xs).toEqual([200, 300, 400, 500, 600, 700, 800, 900]);
-    expect(L.ys).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900]);
-    // The crop's corners land on the picture's corners.
-    expect(L.toCanvas([192, 0])).toEqual([L.picture.x, L.picture.y]);
-    const [x, y] = L.toCanvas([958, 1920]);
-    expect(x).toBeCloseTo(L.picture.x + L.picture.width, 6);
-    expect(y).toBeCloseTo(L.picture.y + L.picture.height, 6);
-    // Labels sit outside the picture, so they never hide the club; the caption has its own strip.
+  it('keeps the labels and the caption off the picture, so they never hide the club', () => {
     expect(L.picture.x).toBeGreaterThan(0);
     expect(L.picture.y).toBeGreaterThan(0);
     expect(L.height - (L.picture.y + L.picture.height)).toBeGreaterThan(0);
@@ -39,24 +26,25 @@ describe('reading Claude’s marks (spec 8.3)', () => {
     { index: 4, frame: 333, time: 11.1 },
     { index: 5, frame: 342, time: 11.4 },
   ];
-  const crop = { x0: 192, y0: 0, x1: 958, y1: 1920 };
+  const reply = (result: unknown) => ({ result, model: 'claude-test', inputTokens: 66000, outputTokens: 3000 });
 
-  it('turns each frame number back into a clip frame, with a position only where the club was seen', () => {
+  it('turns each frame number back into a clip frame and each position into video pixels', () => {
     const marks = readLocatorReply(
-      {
+      reply({
         frames: [
-          { index: 1, status: 'visible', x: 320, y: 1555, confidence: 'high' },
-          { index: 2, status: 'blurred', x: 480.5, y: 1410, confidence: 'medium' },
+          { index: 1, status: 'visible', x: 392, y: 638, confidence: 'high' }, // the middle of the picture
+          { index: 2, status: 'blurred', x: 100.5, y: 1200, confidence: 'medium' },
           { index: 3, status: 'hidden', x: -1, y: -1, confidence: 'low' },
           { index: 4, status: 'offFrame', x: -1, y: -1, confidence: 'medium' },
         ],
-      },
+      }),
       sent,
-      crop,
+      L,
     );
     expect(marks).toEqual([
-      { frame: 306, time: 10.2, status: 'visible', pos: [320, 1555], confidence: 'high' },
-      { frame: 315, time: 10.5, status: 'blurred', pos: [480.5, 1410], confidence: 'medium' },
+      { frame: 306, time: 10.2, status: 'visible', pos: [600, 1100], confidence: 'high' },
+      // (100.5 − 52) ÷ 0.68 + 100 and (1200 − 26) ÷ 0.68 + 200, to 0.1 px.
+      { frame: 315, time: 10.5, status: 'blurred', pos: [171.3, 1926.5], confidence: 'medium' },
       { frame: 324, time: 10.8, status: 'hidden', pos: null, confidence: 'low' },
       { frame: 333, time: 11.1, status: 'offFrame', pos: null, confidence: 'medium' },
     ]);
@@ -64,30 +52,42 @@ describe('reading Claude’s marks (spec 8.3)', () => {
 
   it('never trusts a position Claude couldn’t have seen', () => {
     const marks = readLocatorReply(
-      {
+      reply({
         frames: [
           { index: 1, status: 'visible', x: -1, y: -1, confidence: 'high' }, // "seen" with no position
-          { index: 2, status: 'visible', x: 100, y: 900, confidence: 'high' }, // left of the picture
+          { index: 2, status: 'visible', x: 20, y: 900, confidence: 'high' }, // on the labels, left of the picture
           { index: 9, status: 'visible', x: 500, y: 900, confidence: 'high' }, // no such frame
-          { index: 3, status: 'visible', x: 500, y: 900, confidence: 'sure' }, // not a confidence
+          { index: 3, status: 'visible', x: 392, y: 638, confidence: 'sure' }, // not a confidence
           { index: 3, status: 'visible', x: 600, y: 800, confidence: 'high' }, // the same frame again
           { index: 4, status: 'gone', x: 500, y: 900, confidence: 'high' },
           { index: 5, status: 'visible', x: '500', y: 900, confidence: 'high' },
         ],
-      },
+      }),
       sent,
-      crop,
+      L,
     );
     expect(marks).toEqual([
       { frame: 306, time: 10.2, status: 'hidden', pos: null, confidence: 'high' },
       { frame: 315, time: 10.5, status: 'offFrame', pos: null, confidence: 'high' },
-      { frame: 324, time: 10.8, status: 'visible', pos: [500, 900], confidence: 'low' },
+      { frame: 324, time: 10.8, status: 'visible', pos: [600, 1100], confidence: 'low' },
     ]);
   });
 
-  it('says so in plain words when the reply isn’t a list of frames', () => {
-    expect(() => readLocatorReply({ marks: [] }, sent, crop)).toThrow(ReviewError);
-    expect(() => readLocatorReply(null, sent, crop)).toThrow('unexpected format');
-    expect(() => readLocatorReply({ frames: [{ index: 9, status: 'visible', x: 1, y: 1, confidence: 'high' }] }, sent, crop)).toThrow('unexpected format');
+  it('says so in plain words when nothing in the reply can be used, with what it cost', () => {
+    const failure = (result: unknown): unknown => {
+      try {
+        return readLocatorReply(reply(result), sent, L);
+      } catch (e) {
+        return e;
+      }
+    };
+    for (const nothing of [{ marks: [] }, null, { frames: [] }, { frames: [{ index: 9, status: 'visible', x: 60, y: 60, confidence: 'high' }] }]) {
+      const e = failure(nothing);
+      expect(e).toBeInstanceOf(ChargedError);
+      expect(e).toMatchObject({
+        message: 'The AI coach replied in an unexpected format. Try again.',
+        spent: { model: 'claude-test', inputTokens: 66000, outputTokens: 3000 },
+      });
+    }
   });
 });

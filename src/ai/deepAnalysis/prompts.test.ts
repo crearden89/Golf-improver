@@ -32,10 +32,19 @@ describe('club locator prompt', () => {
     expect(s).toMatch(/grid labels/);
     expect(s).toMatch(/never fill a hidden frame/);
   });
-  it('lists every frame time', () => {
-    const u = clubLocatorUserPrompt([{ index: 1, time: 10.2 }, { index: 2, time: 13.733 }], 'left', 'downTheLine');
+  it('asks for positions in the picture’s own pixels, the way Claude reads them best', () => {
+    expect(clubLocatorSystemPrompt()).toMatch(/pixels of the image itself/);
+    const { x, y } = CLUB_LOCATOR_SCHEMA.properties.frames.items.properties;
+    expect(x.description).toMatch(/image’s own pixels, from its left edge/);
+    expect(y.description).toMatch(/image’s own pixels, from its top edge/);
+    // Nothing left over from when the labels were video pixels.
+    for (const words of [clubLocatorSystemPrompt(), x.description, y.description]) expect(words).not.toMatch(/original/);
+  });
+  it('lists every frame time and says how big the pictures are', () => {
+    const u = clubLocatorUserPrompt([{ index: 1, time: 10.2 }, { index: 2, time: 13.733 }], 'left', 'downTheLine', { width: 811, height: 1280 });
     expect(u).toContain('1: 10.200');
     expect(u).toContain('2: 13.733');
+    expect(u).toContain('811 pixels wide and 1280 pixels tall');
   });
   it('requires every field', () => {
     expect(CLUB_LOCATOR_SCHEMA.properties.frames.items.required).toEqual(['index', 'status', 'x', 'y', 'confidence']);

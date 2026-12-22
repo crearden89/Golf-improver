@@ -47,7 +47,7 @@ const withMark = (frame: number, pos: Pt): ClubMark[] => goldenMarks().map((m) =
 const camTimes = { takeaway: 315 / 30, top: 377 / 30, downswingStart: 379 / 30, impact: 13.75, finish: 457 / 30 };
 
 describe('picking the frames for Claude (spec 8.1)', () => {
-  it('follows the spec’s pace when the swing fits in 34 frames', () => {
+  it('follows the spec’s pace when the swing fits', () => {
     const times = { takeaway: 30 / 30, top: 57 / 30, downswingStart: 59 / 30, impact: 68 / 30, finish: 96 / 30 };
     expect(pickLocatorFrames(times, 30, { startFrame: 0, endFrame: 200 })).toEqual([
       // every 0.2 s from takeaway − 0.3 s to the top
@@ -61,22 +61,56 @@ describe('picking the frames for Claude (spec 8.1)', () => {
     ]);
   });
 
-  it('thins the slow parts first on the golden slow swing, and never leaves a stretch the path couldn’t cross', () => {
+  it('gives the golden slow swing the spec’s full pace', () => {
     const frames = pickLocatorFrames(camTimes, FPS, { startFrame: 0, endFrame: 861 });
-    // The spec's pace gives 47 frames. Going back and through follows slow down to every 0.3 s,
-    // then the top, and only then the fast part to every second frame.
     expect(frames).toEqual([
-      306, 315, 324, 333, 342, 351, 360, 369, 377, 386, 395, 400, 402, 404, 406, 408, 410, 412, 414, 416, 418, 427, 436, 445, 454, 463,
+      // every 0.2 s from takeaway − 0.3 s to the top
+      306, 312, 318, 324, 330, 336, 342, 348, 354, 360, 366, 372,
+      // every 0.1 s from the top through the slow start of the downswing
+      377, 380, 383, 386, 389, 392, 395, 398,
+      // every frame from 60% of the downswing to impact + 0.2 s
+      400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418,
+      // every 0.2 s to the finish + 0.3 s
+      424, 430, 436, 442, 448, 454, 460, 466,
     ]);
-    const gapsS = frames.slice(1).map((f, k) => (f - frames[k]) / FPS);
+  });
+
+  it('gives Claude enough stills for the line to follow the club, not cut its corners', () => {
+    // The session's own path read off at just the frames Claude gets, then drawn again by the app.
+    const own = cleanClubPath(goldenMarks(), handsAt, FPS, H);
+    const marks = pickLocatorFrames(camTimes, FPS, { startFrame: 0, endFrame: 861 }).map((frame): ClubMark => {
+      const pos = at(own, frame);
+      return { frame, time: frame / FPS, status: pos ? 'visible' : 'hidden', pos, confidence: 'high' };
+    });
+    const { meanPx, compared } = meanErrorPx(cleanClubPath(marks, handsAt, FPS, H), visible.map((p) => ({ frame: p.frame, pos: [p.x, p.y] as Pt })));
+    expect(compared).toBeGreaterThanOrEqual(25);
+    expect(meanPx).toBeLessThan(2);
+  });
+
+  it('thins the slow parts first when a swing is too long, and never leaves a stretch the path couldn’t cross', () => {
+    // The spec's pace gives 52 frames. Going back and through slow down to every 0.3 s; the top and
+    // the fast part keep theirs.
+    const slow = { takeaway: 1.0, top: 3.4, downswingStart: 3.5, impact: 4.6, finish: 6.6 };
+    const frames = pickLocatorFrames(slow, 30, { startFrame: 0, endFrame: 300 });
+    expect(frames).toEqual([
+      21, 30, 39, 48, 57, 66, 75, 84, 93, 102,
+      105, 108, 111, 114, 117, 120, 123,
+      125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144,
+      153, 162, 171, 180, 189, 198, 207,
+    ]);
+    const gapsS = frames.slice(1).map((f, k) => (f - frames[k]) / 30);
     expect(Math.max(...gapsS)).toBeLessThanOrEqual(0.35);
   });
 
-  it('never sends more than 34 frames, and stays inside the swing window', () => {
-    const slow60 = { takeaway: 1.0, top: 2.4, downswingStart: 2.5, impact: 3.6, finish: 5.0 };
-    const frames = pickLocatorFrames(slow60, 60, { startFrame: 0, endFrame: 600 });
-    expect(frames.length).toBeLessThanOrEqual(34);
-    expect(frames).toEqual([...new Set(frames)].sort((a, b) => a - b));
+  it('never sends more than 48 frames, and stays inside the swing window', () => {
+    for (const fps of [60, 120, 240]) {
+      const slow = { takeaway: 1.0, top: 2.4, downswingStart: 2.5, impact: 3.6, finish: 5.0 };
+      const frames = pickLocatorFrames(slow, fps, { startFrame: 0, endFrame: 10 * fps });
+      expect(frames.length).toBeLessThanOrEqual(48);
+      expect(frames).toEqual([...new Set(frames)].sort((a, b) => a - b));
+      const gapsS = frames.slice(1).map((f, k) => (f - frames[k]) / fps);
+      expect(Math.max(...gapsS)).toBeLessThanOrEqual(0.35);
+    }
 
     const inside = pickLocatorFrames(camTimes, FPS, { startFrame: 310, endFrame: 440 });
     expect(inside[0]).toBeGreaterThanOrEqual(310);
