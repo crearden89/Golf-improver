@@ -4,6 +4,7 @@ import Dexie from 'dexie';
 import { GolfDB, db, setSetting } from './db';
 import { exportBackup, importBackup } from './backup';
 import { deleteClip, saveAnalysis, saveRound } from './actions';
+import { resultsToShow } from '../domain/deepRuns';
 import type { DeepAnalysis, DeepSwing, HoleEntry, Profile, Round, SwingClip, SwingReview } from '../domain/types';
 // Tests may read the golden files; the app never imports from docs/ (spec 13.1).
 import landmarksRaw from '../../docs/deep-analysis/golden/cam-2026-12-13.landmarks.json?raw';
@@ -192,6 +193,26 @@ describe('saving a deep analysis', () => {
     expect(kept.map((a) => a.createdAt)).toEqual(['2026-12-14T05:00:00.000Z']);
     expect(kept[0].id).toBe(id);
     expect(await db.analyses.where('clipId').equals(6).count()).toBe(1);
+  });
+
+  it("keeps a clip's coaching while a new run waits for Claude, in backups too, and replaces it when Claude has finished", async () => {
+    const step = { status: 'done', model: 'm', inputTokens: 1, outputTokens: 1 } as const;
+    const coaching = (howToCheck: string) => ({ howToCheck }) as unknown as DeepAnalysis['coaching'];
+    const clipId = await addClip();
+    await saveAnalysis({ ...analysis(clipId), club: step, coach: step, coaching: coaching('First run') });
+
+    await saveAnalysis({ ...analysis(clipId), createdAt: '2026-12-22T05:00:00.000Z' });
+    await importBackup(await exportBackup());
+    const [waiting, ...others] = await db.analyses.where('clipId').equals(clipId).toArray();
+    expect(others).toEqual([]);
+    expect(waiting.coach.status).toBe('pending');
+    expect(resultsToShow(waiting).coaching).toEqual(coaching('First run'));
+
+    await saveAnalysis({ ...waiting, club: step, coach: step, coaching: coaching('Second run') });
+    const [finished] = await db.analyses.where('clipId').equals(clipId).toArray();
+    expect(finished.coaching).toEqual(coaching('Second run'));
+    expect(finished.earlier).toBeUndefined();
+    expect(finished.createdAt).toBe('2026-12-22T05:00:00.000Z');
   });
 });
 

@@ -8,6 +8,7 @@ import { describeFlight } from '../domain/handedness';
 import { getDrill } from '../domain/drills';
 import type { Profile, SwingClip, SwingReview } from '../domain/types';
 import { parseHeightCm, whyNoDeepAnalysis } from '../domain/deepEligibility';
+import { RUN_AGAIN_CONFIRM, resultsToShow } from '../domain/deepRuns';
 import { activeRunClipId, clearRunStatus, runStatus, startDeepRun, subscribe } from '../ai/deepAnalysis/runStore';
 import { DEFAULT_FRAME_COUNT, evenFramesFromVideo, frameFromPhoto, framesFromVideo, type Frame } from '../ai/frames';
 import { DEEP_COST, REVIEW_MODEL, ReviewError, costCents } from '../ai/reviewMeta';
@@ -284,12 +285,14 @@ function DeepAnalysisCard({ clip, profile, hasKey }: { clip: SwingClip & { id: n
   function run() {
     if (why || heightCm === undefined) return;
     // spec "User flow" 4: a clip keeps its latest analysis; running again replaces it after a confirm.
-    if (analysis && !confirm('Run deep analysis again? This replaces the results you have now.')) return;
+    if (analysis && !confirm(RUN_AGAIN_CONFIRM)) return;
     clearRunStatus(clip.id);
     if (startDeepRun({ clip, heightCm, handedness: profile.handedness, stage: profile.stageReached })) navigate(`/swing/${clip.id}/analysis`);
   }
 
-  const best = analysis ? Math.max(...analysis.swings.map((s) => s.score)) : 0;
+  // The same results as the page behind See results: the earlier ones while a new run waits for Claude (deepRuns.ts).
+  const shown = analysis && resultsToShow(analysis);
+  const best = shown ? Math.max(...shown.swings.map((s) => s.score)) : 0;
 
   return (
     <Card>
@@ -298,13 +301,14 @@ function DeepAnalysisCard({ clip, profile, hasKey }: { clip: SwingClip & { id: n
         Tracks your body on this phone, measures your swing and checks it against the pros. Claude gets about 50 still pictures and the numbers, never the video.
       </p>
 
-      {analysis && (
+      {shown && (
         <div className="mt-2 flex items-center justify-between gap-2 border-y border-ink/25 py-1.5">
           <p className="text-sm">
-            Last run {fmtDate(analysis.createdAt)}:{' '}
+            Last run {fmtDate(shown.createdAt)}:{' '}
             <strong className="tabular-nums">
-              {analysis.swings.length > 1 ? `${plural(analysis.swings.length, 'swing')}, best ${best}/9` : `${best}/9 checks passed`}
+              {shown.swings.length > 1 ? `${plural(shown.swings.length, 'swing')}, best ${best}/9` : `${best}/9 checks passed`}
             </strong>
+            {shown !== analysis && <span className="block">Your new run isn’t finished. Open the results to finish it.</span>}
           </p>
           <Link to={`/swing/${clip.id}/analysis`} className="inline-flex min-h-11 shrink-0 items-center font-semibold text-course underline underline-offset-2">
             See results

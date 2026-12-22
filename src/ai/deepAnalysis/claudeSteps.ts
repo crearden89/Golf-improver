@@ -61,7 +61,7 @@ export async function markClub({
   }
 }
 
-const NOT_CHECKED = 'Claude’s coaching didn’t match your numbers, so we left it out. The numbers above still stand.';
+const NOT_CHECKED = 'Claude’s coaching didn’t match your numbers, so we left it out. Your numbers still stand.';
 
 /**
  * Step 6 (spec 10): Claude writes the coaching for the best swing (spec 6.9). When spec 10's rules

@@ -1,5 +1,6 @@
 import { db } from './db';
 import type { DeepAnalysis, PracticeLog, Profile, Round, WeekPlan } from '../domain/types';
+import { replaceResults } from '../domain/deepRuns';
 import { chooseFocus } from '../domain/focus';
 import { buildWeekPlan, isoDate, weekStartOf } from '../domain/planner';
 import { nextStage } from '../domain/stages';
@@ -79,12 +80,15 @@ export async function deleteClip(id: number) {
 
 /**
  * Save a deep analysis. A clip keeps only its latest one: Run again replaces the
- * earlier result (spec "User flow" 4), all or nothing.
+ * earlier result (spec "User flow" 4), all or nothing, once Claude has finished the new one (deepRuns.ts).
  */
 export async function saveAnalysis(analysis: DeepAnalysis): Promise<number> {
   return db.transaction('rw', db.analyses, async () => {
-    await db.analyses.where('clipId').equals(analysis.clipId).delete();
-    return (await db.analyses.add(analysis)) as number;
+    // Asked afresh each time: first() leaves a Dexie query limited to one row.
+    const ofClip = () => db.analyses.where('clipId').equals(analysis.clipId);
+    const saved = await ofClip().first();
+    await ofClip().delete();
+    return (await db.analyses.add(replaceResults(analysis, saved))) as number;
   });
 }
 

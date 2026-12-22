@@ -288,4 +288,9 @@ export interface DeepAnalysis {
   coach: ClaudeStep;
   /** What the two Claude calls cost, in US cents (spec "Cost and time"). */
   costCents: number;
+  /**
+   * The results this run was going to replace, kept while it waits for Claude (deepRuns.ts): a run that
+   * stops at the spend limit or loses the signal must not cost the golfer the coaching they had.
+   */
+  earlier?: DeepAnalysis;
 }

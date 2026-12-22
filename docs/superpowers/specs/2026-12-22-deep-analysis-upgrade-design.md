@@ -67,6 +67,14 @@ Pointing test: drawn golfers with the clubhead at a random spot, positions writt
 - Older results say that Deep analysis has been updated since, and what running it again adds. Results Claude hasn't worked on yet don't.
 - The one-page report stays as it is: it is already full.
 
+### Running again (changes spec "User flow" 4)
+
+- Run again used to replace the earlier results even when Claude couldn't finish: at the spend limit, the old coaching and club line were gone and nothing took their place. Now the earlier results stay until the new run has everything from Claude that they had.
+- Until then the page, the report and the swing's page show the earlier results, whole. Old coaching is never put beside new numbers, because it was only checked against its own.
+- A note at the top says the new run isn't finished, why, what it has cost so far, and offers "Finish when online". When a run ends, the page shows from the top, so the note is seen.
+- Coaching that doesn't match the numbers twice (spec 10) used to end the step. When there are earlier results to lose, the new run waits instead, and finishing it asks for the coaching only.
+- The new run is saved with the earlier one inside it, so there is still one saved analysis for each clip, backups carry both, and the version before this one can open it.
+
 ### Words and costs
 
 - "About 30 still pictures" becomes "about 50".
@@ -83,6 +91,7 @@ Pointing test: drawn golfers with the clubhead at a random spot, positions writt
 | 8.2 | 768 px long side | 1280 px |
 | 8.2 and 8.3 | grid labels and answers in video pixels | in the picture's own pixels, turned back by the app |
 | 10 | the coach gets numbers only | numbers and six stills |
+| User flow 4 | running again replaces the results | it replaces them once Claude has finished the new ones |
 | Cost and time | about 20 US cents, 30–90 seconds | about 50–70 US cents, a few minutes |
 
 The wording of both prompts changes to match. The body tracking, the measuring, the nine checks and the golden test don't change.

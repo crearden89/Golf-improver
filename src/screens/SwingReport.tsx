@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import type { DeepAnalysis, Profile, SwingClip } from '../domain/types';
+import { resultsToShow } from '../domain/deepRuns';
 import { Button, Page } from '../components/ui';
 import { RunningHead } from '../components/RunningHead';
 import { ReportSheet } from '../components/ReportSheet';
@@ -40,7 +41,7 @@ export default function SwingReport() {
         </p>
       </Page>
     );
-  return <Report clip={clip} profile={profile} analysis={analysis} />;
+  return <Report clip={clip} profile={profile} analysis={resultsToShow(analysis)} />;
 }
 
 function Report({ clip, profile, analysis }: { clip: SwingClip; profile: Profile; analysis: DeepAnalysis }) {

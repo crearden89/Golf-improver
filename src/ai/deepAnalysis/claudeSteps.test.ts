@@ -131,7 +131,7 @@ describe('writing the coaching (spec 10 and "User flow" 2)', () => {
     const out = await writeCoach({ swings, apiKey: 'test-key', online: true, write });
     expect(out).toEqual({
       coaching: null,
-      coach: { status: 'failed', model: 'claude-test', inputTokens: 4000, outputTokens: 1600, message: 'Claude’s coaching didn’t match your numbers, so we left it out. The numbers above still stand.' },
+      coach: { status: 'failed', model: 'claude-test', inputTokens: 4000, outputTokens: 1600, message: 'Claude’s coaching didn’t match your numbers, so we left it out. Your numbers still stand.' },
       costCents: costCents(4000, 1600),
     });
   });

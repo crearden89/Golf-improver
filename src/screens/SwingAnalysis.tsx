@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSetting } from '../db/db';
@@ -9,6 +9,7 @@ import { checkValues } from '../domain/deepMetrics';
 import { rankSwings, roughNotes, whatsDifferent } from '../domain/deepChecks';
 import { MOMENT_NAMES, keyMoments, type MomentKey } from '../domain/keyMoments';
 import { whyNoDeepAnalysis } from '../domain/deepEligibility';
+import { RUN_AGAIN_CONFIRM, resultsToShow } from '../domain/deepRuns';
 import { BENCHMARK_NOTE, BENCHMARK_SOURCES, BENCHMARKS_RETRIEVED, benchmarkFor } from '../domain/deepBenchmarks';
 import { DEEP_COST } from '../ai/reviewMeta';
 import { STEPS, type BallPrompt, type RunProgress } from '../ai/deepAnalysis/run';
@@ -36,17 +37,28 @@ export default function SwingAnalysis() {
   const runningClip = useSyncExternalStore(subscribe, activeRunClipId);
   const hasKey = useLiveQuery(async () => !!(await getSetting('anthropicApiKey')), []);
 
+  const running = status?.kind === 'running' || status?.kind === 'ball';
+  // A run that ends is shown from the top. In a page that was reloaded, the browser goes back to where
+  // Run again was tapped instead, among the earlier results and past the note that the new ones aren't ready.
+  const wasRunning = useRef(running);
+  useLayoutEffect(() => {
+    if (wasRunning.current && !running) window.scrollTo(0, 0);
+    wasRunning.current = running;
+  }, [running]);
+
   if (clip === undefined || profile === undefined || analysis === undefined) return <Page title="Deep analysis">Loading…</Page>;
   if (!clip || !profile) return <Page title="Deep analysis">Swing not found.</Page>;
 
-  const running = status?.kind === 'running' || status?.kind === 'ball';
+  // A new run that Claude hasn't finished waits, and the results it will replace stay on the page (deepRuns.ts).
+  const shown = analysis && resultsToShow(analysis);
+  const newRunWaiting = shown !== analysis;
   // "Run again" only: the first run starts on the swing's page, which asks "Filmed in slow motion?" (spec 5.5).
   // A clip with an analysis has had its No.
   const canRunAgain = !!analysis && whyNoDeepAnalysis({ kind: clip.kind, angle: clip.angle, slowMotion: false, heightCm: profile.heightCm }) === null;
   function run() {
     if (!clip?.id || !profile?.heightCm) return;
     // spec "User flow" 4: a clip keeps its latest analysis; running again replaces it after a confirm.
-    if (analysis && !confirm('Run deep analysis again? This replaces the results you have now.')) return;
+    if (analysis && !confirm(RUN_AGAIN_CONFIRM)) return;
     clearRunStatus(clipId);
     startDeepRun({ clip: { ...clip, id: clip.id }, heightCm: profile.heightCm, handedness: profile.handedness, stage: profile.stageReached });
   }
@@ -74,7 +86,8 @@ export default function SwingAnalysis() {
         </p>
       )}
 
-      {!running && analysis && <Results key={analysis.id} clip={clip} profile={profile} analysis={analysis} />}
+      {!running && analysis && newRunWaiting && clip.id !== undefined && <NewRunWaiting clip={{ ...clip, id: clip.id }} profile={profile} analysis={analysis} />}
+      {!running && shown && <Results key={shown.id} clip={clip} profile={profile} analysis={shown} canFinish={!newRunWaiting} />}
 
       {!running && !analysis && (
         <Card>
@@ -159,7 +172,29 @@ function BallTap({ prompt }: { prompt: BallPrompt }) {
   );
 }
 
-function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profile; analysis: DeepAnalysis }) {
+/**
+ * Upgrade design: a new run that stopped before Claude finished (the spend limit, no signal). It says
+ * why and offers to finish it; the results it will replace stay below until then.
+ */
+function NewRunWaiting({ clip, profile, analysis }: { clip: SwingClip & { id: number }; profile: Profile; analysis: DeepAnalysis }) {
+  // Both steps often stop for the same reason, so each reason is said once.
+  const reasons = new Set([analysis.club, analysis.coach].flatMap((s) => (s.status === 'pending' && s.message ? [s.message] : [])));
+  return (
+    <Card tone="box">
+      <H2>Your new run isn’t finished</H2>
+      <p>Claude still has work to do on it. Your earlier results are below, and they stay until the new ones are ready.</p>
+      {[...reasons].map((r) => (
+        <p key={r} role="alert" className="mt-2 text-mark">
+          {r}
+        </p>
+      ))}
+      {analysis.costCents > 0 && <p className="mt-2 text-sm text-pencil">Claude has cost about US{analysis.costCents}¢ for the new run so far.</p>}
+      <FinishWhenOnline clip={clip} profile={profile} analysis={analysis} />
+    </Card>
+  );
+}
+
+function Results({ clip, profile, analysis, canFinish }: { clip: SwingClip; profile: Profile; analysis: DeepAnalysis; canFinish: boolean }) {
   const ranks = rankSwings(analysis.swings.map((s) => ({ values: checkValues(s.metrics), checks: s.checks })));
   // The Claude steps look at this swing (spec 6.9), and the page opens on it.
   const best = ranks?.best ?? 0;
@@ -254,7 +289,7 @@ function Results({ clip, profile, analysis }: { clip: SwingClip; profile: Profil
             <p className="mb-2">Your coaching is for your best swing, swing {best + 1}. Pick it above to read it.</p>
           ))}
         <ClaudeSteps analysis={analysis} swing={swing} bestNumber={best + 1} />
-        {clip.id !== undefined && <FinishWhenOnline clip={{ ...clip, id: clip.id }} profile={profile} analysis={analysis} />}
+        {canFinish && clip.id !== undefined && <FinishWhenOnline clip={{ ...clip, id: clip.id }} profile={profile} analysis={analysis} />}
       </section>
 
       {/* spec "User flow" 3.8: the report page has Save report as PDF; this opens it. */}

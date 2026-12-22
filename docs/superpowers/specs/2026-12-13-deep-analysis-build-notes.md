@@ -108,6 +108,8 @@ The design is `2026-12-22-deep-analysis-upgrade-design.md` (this folder). These 
 - Upgrade: Ruling: `pipelineVersion` 2 marks changes in the Claude steps as well as the measuring, and results with nothing from Claude yet aren't called older — if wrong, the "updated since" note shows when it shouldn't, or doesn't.
 - Upgrade: Ruling: the spend limit and empty credit are told apart from other bad requests by Anthropic's own words, because the API gives them no code — if those words change, the golfer sees Anthropic's wording again.
 - Upgrade: Ruling: the smoke test works out where the clubhead is on each still separately from the app's code, and fails if a saved mark is more than 3 px from it — a mistake in turning still pixels into video pixels would otherwise pass — none.
+- Upgrade: Ruling: while a new run waits, the earlier results are shown whole, not mixed with the new numbers — their coaching was only checked against their own numbers — if wrong, the golfer waits for Finish to see a new club line that is already in.
+- Upgrade: Ruling: a new run whose coaching failed the checks twice also waits, but only when it would replace coaching — the harm to the golfer is the same as at the spend limit — if wrong, they are offered a retry (about 10 US cents) they don't need.
 
 ## Findings
 
@@ -128,6 +130,8 @@ The final review was a self-review by the builder, not a fresh reviewer.
 
 - Upgrade review (a self-review): fixed results whose coaching Claude was never asked for being called older — claudeSteps.test "tell a step Claude was never asked for from one it tried" RED→GREEN.
 - Upgrade review: fixed the golfer seeing Anthropic's raw error when their spend limit is reached or their credit runs out — claude.test "says what to do when …" (4 cases) RED→GREEN.
+- Upgrade, before publishing: fixed Run again wiping the earlier coaching and club line when Claude couldn't finish — deepRuns.test (5 cases) and db.test "keeps a clip's coaching while a new run waits for Claude …" RED→GREEN; smoke test with the spend limit reached.
+- Upgrade, before publishing: fixed the page landing far down the earlier results when a run ended, if it had been reloaded — the smoke test's "out of view" check fails on the build without the fix and passes with it.
 
 ## Small things left for later
 

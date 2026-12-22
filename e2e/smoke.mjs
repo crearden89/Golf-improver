@@ -190,7 +190,13 @@ const changeAnalysis = (changes) =>
 const OLDER_RESULTS = /Deep analysis has been updated since this run/;
 let aiRequest;
 const deepCalls = [];
+// Set to have Claude turn every request away, as it does at the account's spend limit.
+let claudeError = null;
 await page.route('https://api.anthropic.com/**', async (route) => {
+  if (claudeError) {
+    await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: claudeError } }) });
+    return;
+  }
   const body = JSON.parse(route.request().postData() ?? '{}');
   const schema = JSON.stringify(body.output_config?.format?.schema ?? {});
   // Each still has a short label in front of it, so the instructions are the last text.
@@ -527,6 +533,40 @@ else {
   const finishStills = finishing.body.messages[0].content.filter((c) => c.type === 'image').length;
   if (deepCalls.length !== 3 || finishing.kind !== 'coach' || finishStills !== 6) fail(`Finish when online: ${deepCalls.length} calls, last ${finishing.kind} with ${finishStills} stills`);
   else ok('“Finish when online” writes the coaching from the numbers and the same six stills');
+
+  // --- Run again with the spend limit reached: the golfer keeps the results they had until Claude finishes the new ones
+  const before = await readAnalysis();
+  claudeError = 'You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.';
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: /Run again/ }).click();
+  await page.getByRole('heading', { name: 'Working on your swing' }).waitFor();
+  if ((await deepDone(60_000)) === 'ball') await page.getByRole('button', { name: 'Skip: no ball' }).click();
+  const waitingCard = page.locator('section', { has: page.getByRole('heading', { name: 'Your new run isn’t finished' }) });
+  await waitingCard.waitFor({ timeout: 60_000 });
+  // The page was reloaded above, so the browser goes back to where Run again was tapped, far down the page.
+  const inView = await waitingCard.evaluate((el) => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= window.innerHeight);
+  if (!inView) fail('the note that the new run isn’t finished is out of view');
+  const saysWhy = (await waitingCard.getByRole('alert').allTextContents()).filter((t) => /spend limit/.test(t)).length;
+  const oldCoaching = await page.getByText('Smooth, then quick').count();
+  const finishButtons = await page.getByRole('button', { name: /Finish when online/ }).count();
+  const kept = await readAnalysis();
+  if (!oldCoaching || !kept.earlier || kept.earlier.createdAt !== before.createdAt) fail('a run stopped by the spend limit lost the results from before');
+  else if (saysWhy !== 1 || finishButtons !== 1) fail(`the unfinished run gives its reason ${saysWhy} times, with ${finishButtons} Finish buttons`);
+  else ok('a run stopped by the spend limit keeps the earlier results, says why once and offers to finish');
+  // The browser logs each refusal faked here. Two are expected, one for each Claude step: a spend limit isn't worth asking twice.
+  const refused = errors.filter((e) => /status of 400/.test(e)).length;
+  if (refused !== 2) fail(`Claude was asked ${refused} times with the spend limit reached`);
+  errors.splice(0, errors.length, ...errors.filter((e) => !/status of 400/.test(e)));
+  await page.waitForTimeout(1500); // the tracking stills draw from the video
+  await shot('09c-new-run-waiting');
+  claudeError = null;
+  await page.getByRole('button', { name: /Finish when online/ }).click();
+  await waitingCard.waitFor({ state: 'detached' });
+  await page.getByText('Smooth, then quick').waitFor({ timeout: 60_000 });
+  const after = await readAnalysis();
+  if (after.earlier || after.createdAt <= before.createdAt || after.club.status !== 'done' || after.coach.status !== 'done' || deepCalls.length !== 5)
+    fail(`after finishing the new run: ${JSON.stringify({ earlier: !!after.earlier, club: after.club, coach: after.coach, calls: deepCalls.length })}`);
+  else ok('finishing the new run replaces the earlier results');
 
   // --- The player report: exactly one A4 page (spec 12 and 13.6)
   await page.getByRole('link', { name: /Your player report/ }).click();
